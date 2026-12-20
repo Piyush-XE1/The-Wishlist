@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDownWideNarrow, ArrowUpRight, Bookmark, Check, ChevronDown, CircleHelp,
-  Heart, Layers3, Menu, MoreHorizontal, Plus, Search, Sparkles, Tag, X,
+  Heart, Layers3, Menu, MoreHorizontal, Plus, Search, Tag, X,
 } from 'lucide-react'
 
 type Wish = {
@@ -159,57 +159,50 @@ export default function App() {
     </header>
 
     <main id="top" className="book-page">
-      <div className="edition-line"><span>EDITION NO. 01</span><span className="edition-rule" /><span>MAYA PARKER’S WISH BOOK</span><span className="edition-date">A LITTLE ROOM FOR LATER <Sparkles size={12} /></span></div>
       <section className="cover-story">
         <div className="cover-copy">
-          <div className="cover-kicker"><span className="kicker-spark">✳</span> A GOOD PLACE TO BEGIN</div>
-          <h1>{showPurchased ? <>Some wishes<br />found their <i>way home.</i></> : <>Things I haven’t<br />met <i>yet.</i></>}</h1>
-          <p>{showPurchased ? 'Little reminders that good things do happen.' : 'A list for the objects, places, and almost-impossible little plans you keep coming back to.'}</p>
+          <div className="cover-kicker"><span className="kicker-spark">✳</span> YOUR LIST, YOUR WAY</div>
+          <h1>{showPurchased ? <>Some wishes<br />found their <i>way home.</i></> : <>Things I want,<br /><i>for later.</i></>}</h1>
+          <p>{showPurchased ? 'Little reminders that good things do happen.' : 'Big plans, small comforts, faraway places. Keep the things you look forward to.'}</p>
           {!showPurchased && <button className="cover-cta" onClick={openNewWish}>Put a wish in here <ArrowUpRight size={15} /></button>}
-          <div className="cover-footnote"><span className="footnote-dash" />Keep it close. Change your mind. That’s what it’s for.</div>
         </div>
         <div className="cover-art" aria-label="A little collage of wishes">
           <div className="art-paper-grid" />
           <div className="collage-photo collage-photo-one"><img src={wishes[0]?.image} alt="A wish for a cozy chair" /><span>01 / STAY IN</span></div>
           <div className="collage-photo collage-photo-two"><img src={wishes[1]?.image} alt="A wish to travel" /><span>02 / GO FAR</span></div>
-          <div className="collage-photo collage-photo-three"><img src={wishes[2]?.image} alt="A little wish for home" /><span>03 / KEEP CLOSE</span></div>
-          <div className="cover-seal"><span>WISH<br />&amp; WONDER</span><Heart size={19} /></div>
-          <div className="art-scribble">things<br />to look<br />forward to <span>↗</span></div>
-          <span className="art-star star-one">✳</span><span className="art-star star-two">✳</span>
+          <div className="cover-seal"><span>FOR<br />LATER</span><Heart size={17} /></div>
+          <span className="art-star star-one">✳</span>
         </div>
       </section>
 
       <section className="ledger-strip" aria-label="Wishlist overview">
-        <div className="ledger-caption"><span className="ledger-index">01</span><span>THE LITTLE LEDGER</span></div>
-        <div className="ledger-stat"><strong>{wishes.filter(wish => !wish.purchased).length.toString().padStart(2, '0')}</strong><span>things on the list</span></div>
-        <div className="ledger-stat"><strong>{money(savedTotal)}</strong><span>put aside, slowly</span></div>
-        <div className="ledger-stat ledger-progress-stat"><div className="ledger-progress-head"><span>THE SAVING STRETCH</span><span>{goalTotal ? `${Math.round(Math.min(100, savedTotal / goalTotal * 100))}%` : '—'}</span></div><div className="ledger-track"><span style={{ width: `${goalTotal ? Math.min(100, savedTotal / goalTotal * 100) : 0}%` }} /></div><span className="ledger-caption-small">One little bit at a time.</span></div>
-        <div className="ledger-aside">No rush.<br /><i>Really.</i></div>
+        <div className="ledger-stat"><strong>{wishes.filter(wish => !wish.purchased).length.toString().padStart(2, '0')}</strong><span>wishes in your book</span></div>
+        <div className="ledger-stat"><strong>{money(savedTotal)}</strong><span>saved toward them</span></div>
+        <div className="ledger-stat ledger-progress-stat"><div className="ledger-progress-head"><span>{goalTotal ? `${Math.round(Math.min(100, savedTotal / goalTotal * 100))}% of your savings goals` : 'Saving is optional'}</span></div><div className="ledger-track"><span style={{ width: `${goalTotal ? Math.min(100, savedTotal / goalTotal * 100) : 0}%` }} /></div></div>
       </section>
 
       <div className="catalogue-layout">
         <aside className={`collection-rail ${mobileMenu ? 'collection-rail-open' : ''}`}>
-          <div className="rail-heading"><span>THE INDEX</span><span className="rail-flower">✳</span></div>
-          <button className={`index-link ${activeCategory === 'Everything' && !showPurchased ? 'index-active' : ''}`} onClick={() => { setActiveCategory('Everything'); setShowPurchased(false); setMobileMenu(false) }}><span className="index-number">00</span><span>Everything</span><span className="index-count">{wishes.filter(wish => !wish.purchased).length}</span></button>
-          {categories.map((category, index) => <button key={category.name} className={`index-link ${activeCategory === category.name && !showPurchased ? 'index-active' : ''}`} onClick={() => { setActiveCategory(category.name); setShowPurchased(false); setMobileMenu(false) }}><span className="index-number">{String(index + 1).padStart(2, '0')}</span><span className="index-color" style={{ background: category.color }} /><span className="index-name">{category.name}</span><span className="index-count">{wishes.filter(wish => wish.category === category.name && !wish.purchased).length}</span></button>)}
+          <div className="rail-heading"><span>COLLECTIONS</span></div>
+          <button className={`index-link ${activeCategory === 'Everything' && !showPurchased ? 'index-active' : ''}`} onClick={() => { setActiveCategory('Everything'); setShowPurchased(false); setMobileMenu(false) }}><span>Everything</span><span className="index-count">{wishes.filter(wish => !wish.purchased).length}</span></button>
+          {categories.map(category => <button key={category.name} className={`index-link ${activeCategory === category.name && !showPurchased ? 'index-active' : ''}`} onClick={() => { setActiveCategory(category.name); setShowPurchased(false); setMobileMenu(false) }}><span className="index-color" style={{ background: category.color }} /><span className="index-name">{category.name}</span><span className="index-count">{wishes.filter(wish => wish.category === category.name && !wish.purchased).length}</span></button>)}
           <button className="add-index" onClick={() => { setModal('category'); setMobileMenu(false) }}><span className="add-index-plus">+</span>Make a new section</button>
-          <div className="rail-bottom-note"><div className="tiny-flower">✳</div><p>A wish doesn’t need a reason.<br />Or a price tag, for that matter.</p><button onClick={openNewWish}>Add a daydream <ArrowUpRight size={12} /></button></div>
         </aside>
 
         <section className="wish-shelf">
-          <div className="shelf-heading"><div><div className="shelf-overline"><span>{showPurchased ? 'THE THINGS THAT CAME TRUE' : activeCategory === 'Everything' ? 'FRESHLY FILED' : 'A LITTLE COLLECTION'}</span><span className="shelf-overline-dots">•••</span></div><h2>{showPurchased ? 'Kept close' : query ? 'Found in the pages' : activeCategory === 'Everything' ? 'On my mind, lately' : activeCategory}</h2><p>{showPurchased ? 'A place to remember what made its way home.' : 'A collection of things to look forward to.'}</p></div><button className="add-wish-button" onClick={openNewWish}><span>+</span> Add a wish</button></div>
-          <div className="shelf-toolbar"><span className="result-count">SHOWING <b>{String(filtered.length).padStart(2, '0')}</b> {showPurchased ? 'KEPT THINGS' : 'WISHES'}</span><label className="sort-select"><ArrowDownWideNarrow size={13} /><select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort wishes"><option>Newest first</option><option>Price: low to high</option><option>Most wanted</option></select><ChevronDown size={12} /></label></div>
+          <div className="shelf-heading"><div><h2>{showPurchased ? 'The ones that came true' : query ? 'Search results' : activeCategory === 'Everything' ? 'Wishes for another day' : activeCategory}</h2><p>{showPurchased ? 'Little things worth remembering.' : 'Saved here, ready when you are.'}</p></div><button className="add-wish-button" onClick={openNewWish}><span>+</span> Add a wish</button></div>
+          <div className="shelf-toolbar"><span className="result-count">{filtered.length} {filtered.length === 1 ? 'wish' : 'wishes'}</span><label className="sort-select"><ArrowDownWideNarrow size={13} /><select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort wishes"><option>Newest first</option><option>Price: low to high</option><option>Most wanted</option></select><ChevronDown size={12} /></label></div>
           {filtered.length ? <div className="wish-grid">{filtered.map((wish, index) => <article className={`wish-card wish-card-${index % 3}`} key={wish.id}>
-            <div className="wish-image-frame"><img src={wish.image} alt={wish.title} loading="lazy" onError={event => { event.currentTarget.src = 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1000&q=85' }} /><div className="image-caption"><span>{wish.kind}</span><span className="image-caption-index">{String(index + 1).padStart(2, '0')} / {String(filtered.length).padStart(2, '0')}</span></div><button className="wish-more" onClick={() => openEdit(wish)} aria-label={`Edit ${wish.title}`}><MoreHorizontal size={18} /></button>{wish.priority === 'High' && !wish.purchased && <div className="favourite-mark"><span>✳</span> BACK OF MY MIND</div>}</div>
+            <div className="wish-image-frame"><img src={wish.image} alt={wish.title} loading="lazy" onError={event => { event.currentTarget.src = 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1000&q=85' }} /><div className="image-caption"><span>{wish.kind}</span></div><button className="wish-more" onClick={() => openEdit(wish)} aria-label={`Edit ${wish.title}`}><MoreHorizontal size={18} /></button>{wish.priority === 'High' && !wish.purchased && <div className="favourite-mark"><span>✳</span> A FAVOURITE</div>}</div>
             <div className="wish-card-content"><div className="wish-category-line"><span className="wish-category-dot" style={{ background: categories.find(category => category.name === wish.category)?.color ?? '#c9694e' }} />{wish.category}<span className="wish-added">{wish.date}</span></div><button className="wish-title-button" onClick={() => openEdit(wish)}><h3>{wish.title}</h3></button>{wish.note && <p className="wish-note">{wish.note}</p>}
               {wish.tags.length > 0 && <div className="wish-tags">{wish.tags.slice(0, 2).map(tag => <span key={tag}><Tag size={10} />{tag}</span>)}</div>}
               {wish.price !== null ? <div className="wish-saving"><div className="saving-amounts"><span>{wish.saved >= wish.price ? <><Check size={12} /> READY WHEN YOU ARE</> : 'A LITTLE SET ASIDE'}</span><b>{money(wish.saved)} <small>/ {money(wish.price)}</small></b></div><div className="saving-road"><span className="saving-fill" style={{ width: `${Math.min(100, wish.saved / wish.price * 100)}%` }} /><i className="road-dot" style={{ left: `${Math.min(100, wish.saved / wish.price * 100)}%` }} /></div><div className="saving-footer"><span>{wish.saved >= wish.price ? 'All yours, if you want it.' : `${Math.round(wish.saved / wish.price * 100)}% of the way`}</span><button onClick={() => { const amount = window.prompt('How much would you like to put aside?', '25'); if (amount !== null && Number(amount) > 0) persistWishes(wishes.map(item => item.id === wish.id ? { ...item, saved: item.saved + Number(amount) } : item)) }}>+ add a little</button></div></div> : <div className="wish-no-price"><span><Bookmark size={12} /> A wish without a number.</span><button onClick={() => openEdit(wish)}>Set a budget</button></div>}
-              <div className="wish-card-footer"><span>FILED UNDER <b>{wish.category.toUpperCase()}</b></span><button className="make-it-mine" onClick={() => togglePurchased(wish)}>{wish.purchased ? <><ArrowUpRight size={12} /> Back on the list</> : <><Check size={12} /> It’s mine</>}</button></div>
+              <div className="wish-card-footer"><button className="make-it-mine" onClick={() => togglePurchased(wish)}>{wish.purchased ? <><ArrowUpRight size={12} /> Back on the list</> : <><Check size={12} /> It’s mine</>}</button></div>
             </div>
           </article>)}</div> : <div className="empty-pages"><span className="empty-flower">✳</span><div className="empty-page-title">This page is still waiting.</div><p>{query ? 'Nothing turned up. Try another little search.' : 'There’s room for something you’ve been thinking about.'}</p><button onClick={query ? () => setQuery('') : openNewWish}>{query ? 'Clear search' : 'Put a wish in here'} <ArrowUpRight size={14} /></button></div>}
         </section>
       </div>
-      <footer className="book-footer"><span>THE WISH BOOK <i>·</i> A PERSONAL ARCHIVE</span><span>None of this has to make sense to anyone else. <span className="footer-heart">♥</span></span><span>PAGE 01</span></footer>
+      <footer className="book-footer"><span>Keep a little room for what comes next. <span className="footer-heart">♥</span></span></footer>
     </main>
 
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null) }}><div className={`wish-modal ${modal === 'category' ? 'collection-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-topline"><span>{modal === 'wish' ? editing ? 'MAKE A SMALL CHANGE' : 'ADD A NEW PAGE' : 'ADD TO THE INDEX'}</span><button onClick={() => setModal(null)} aria-label="Close"><X size={18} /></button></div><h2 id="modal-title">{modal === 'wish' ? editing ? 'A little edit.' : 'What’s on your mind?' : 'A new section.'}</h2><p className="modal-intro">{modal === 'wish' ? 'A thing, a feeling, an almost-impossible someday. It all belongs here.' : 'Give a group of wishes a place of their own.'}</p>
