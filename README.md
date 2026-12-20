@@ -14,3 +14,7 @@ Wish entries and collections are saved in the browser with `localStorage`. Add a
 ```sh
 npm run build
 ```
+
+## Android APK
+
+The Capacitor Android project lives in `android/`. Run `npm run android:debug` with Node.js 24+, Java 21, and Android SDK API 36 installed to produce a debug APK locally. The **Android APK** GitHub Actions workflow builds the same APK on pushes to `main` and this working branch, pull requests to `main`, or a manual dispatch. Download it from the workflow run's `the-wishlist-android-debug` artifact.
