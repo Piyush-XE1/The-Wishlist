@@ -71,6 +71,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
 
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return
+    const targets = document.querySelectorAll('.overview-row, .collection-filter, .shelf-topline, .shelf-tools, .page-footer')
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in-view')
+          observer.unobserve(entry.target)
+        }
+      })
+    }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' })
+    targets.forEach(target => { target.classList.add('scroll-reveal'); observer.observe(target) })
+    return () => observer.disconnect()
+  }, [wishes, query, sort, activeCategory, showPurchased])
+
   const persistWishes = (next: Wish[]) => {
     setWishes(next)
     try { localStorage.setItem('wishlist-items-v1', JSON.stringify(next)) } catch { setNotice('This image may be too large to save in this browser.') }
@@ -169,6 +184,9 @@ export default function App() {
         </div>
         <div className="hero-art" onPointerMove={event => { if (event.pointerType !== 'mouse') return; const bounds = event.currentTarget.getBoundingClientRect(); const x = (event.clientX - bounds.left) / bounds.width - .5; const y = (event.clientY - bounds.top) / bounds.height - .5; event.currentTarget.style.setProperty('--scene-x', `${(x * 7).toFixed(2)}deg`); event.currentTarget.style.setProperty('--scene-y', `${(-y * 7).toFixed(2)}deg`) }} onPointerLeave={event => { event.currentTarget.style.setProperty('--scene-x', '0deg'); event.currentTarget.style.setProperty('--scene-y', '0deg') }} aria-label="A few things to look forward to">
           <div className="art-sun" />
+          <div className="wish-orbit wish-orbit-wide"><i /></div>
+          <div className="wish-orbit wish-orbit-tall"><i /></div>
+          <span className="light-particle particle-one">✦</span><span className="light-particle particle-two">✧</span><span className="light-particle particle-three">✦</span>
           <div className="hero-photo hero-photo-back"><img src={wishes[1]?.image} alt="A place to visit one day" /><span>GO SOMEWHERE</span></div>
           <div className="hero-photo hero-photo-front"><img src={wishes[0]?.image} alt="A cozy thing for home" /><span>MAKE ROOM FOR IT</span></div>
           <div className="hero-note"><span>good things<br />take time</span><Heart size={18} /></div>
