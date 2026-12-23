@@ -28,20 +28,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
 
-      - uses: android-actions/setup-android@v3
+      - name: Prepare the Android SDK
+        run: |
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          bin=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
+          echo "Using $bin"
+          (yes || true) | "$bin/sdkmanager" --licenses > /dev/null || true
+          (yes || true) | "$bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" > "$RUNNER_TEMP/sdkmanager.log"
+          tail -3 "$RUNNER_TEMP/sdkmanager.log"
 
       - name: Work out the version
         id: version
