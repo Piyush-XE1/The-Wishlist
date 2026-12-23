@@ -28,7 +28,7 @@ public class ListWidget extends AppWidgetProvider {
             service.setData(Uri.parse(service.toUri(Intent.URI_INTENT_SCHEME)));
             views.setRemoteAdapter(R.id.list_items, service);
             views.setEmptyView(R.id.list_items, R.id.list_empty);
-            views.setTextViewText(R.id.list_kicker, (name.isEmpty() ? "The Wishlist" : name + "’s wishlist") + "  ·  " + count);
+            views.setTextViewText(R.id.list_kicker, (name.isEmpty() ? "The Wishlist" : name + "’s wishlist") + " · " + count + " wanted");
             views.setViewVisibility(R.id.list_empty, count == 0 ? View.VISIBLE : View.GONE);
 
             Intent template = new Intent(Intent.ACTION_VIEW).setClass(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);

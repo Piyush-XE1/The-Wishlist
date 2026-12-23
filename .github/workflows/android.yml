@@ -23,8 +23,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (phone, small phone and desktop)
+        run: npm run test:e2e
+      - name: Keep the report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results
+          if-no-files-found: ignore
+
   apk:
     name: Build APK
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -127,15 +155,17 @@ jobs:
             out/the-wishlist.apk
             out/the-wishlist-${{ steps.version.outputs.name }}.apk
           body: |
-            ## ✦ The Wishlist ${{ steps.version.outputs.name }}
+            ## The Wishlist ${{ steps.version.outputs.name }}
 
-            **Install:** download `the-wishlist.apk` below on your Android phone (Android 8.0+), open it, and allow installs from your browser if asked. Newer releases install over older ones and keep your list.
+            **Install:** download `the-wishlist.apk` below on your Android phone (Android 8.0+), open it, and allow installs from your browser if asked. It installs over the previous version and keeps your list.
 
             ### What's inside
-            - A completely redesigned app: living night-sky backdrop, wishes orbiting a glowing orb, 3D tilt cards, celebrations when a wish comes true, light and dark themes
-            - **Home screen widgets** — *Spotlight* (one wish with its photo and progress, flip with the arrows), *Savings pulse* (total saved + progress ring + quick add) and *Wish list* (scrollable)
-            - **Notifications** — per-wish reminders (once, daily, weekly, monthly) with *Add $25*, *Add amount* (type right in the notification) and *Tomorrow* buttons; a weekly digest; gentle check-ins; celebrations
-            - **Share to wishlist** — share a link, text or photo from any app straight into a new wish
-            - Launcher shortcuts (long-press the icon), a Quick Settings tile, haptics, backups and a transfer link to move your list to the website
+            - A catalogue of the things you want: numbered entries, swing price tags, a ruler that fills as you put money aside, and a rubber stamp when you get it. Day and night looks.
+            - **Money in your currency**: amounts, quick-add buttons and widgets follow the currency you pick
+            - **Put money aside** from a wish, a notification or a widget, with a receipt of every deposit and Undo
+            - **Home screen widgets**: *Next up* (one wish with its photo and ruler), *Put aside* (your total and a quick add) and *The list*
+            - **Notifications** with buttons: put a set amount aside, type your own amount, snooze until tomorrow, or mark it as got; a weekly digest and gentle check-ins
+            - **Share into the list** from any app, launcher shortcuts, a Quick Settings tile, backups and a transfer link to the website
+            - Collections you can rename, recolour and delete; Undo on deletes; a faster, lighter app throughout
 
             Built from ${{ github.sha }}.

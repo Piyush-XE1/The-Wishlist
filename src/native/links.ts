@@ -49,10 +49,17 @@ function parseWebUrl(url: URL): AppIntent | null {
 export async function listenForIntents(handle: (intent: AppIntent) => void) {
   const cleanups: (() => void)[] = []
   if (isNative) {
-    const launch = await App.getLaunchUrl()
-    const fromLaunch = launch?.url ? parseDeepLink(launch.url) : null
-    if (fromLaunch) handle(fromLaunch)
-    const opened = await App.addListener('appUrlOpen', event => { const intent = parseDeepLink(event.url); if (intent) handle(intent) })
+    // On a cold start Android reports the launch link twice (launch URL and a retained appUrlOpen): act once.
+    let last = { url: '', at: 0 }
+    const openUrl = (url: string) => {
+      if (url === last.url && Date.now() - last.at < 2500) return
+      last = { url, at: Date.now() }
+      const intent = parseDeepLink(url)
+      if (intent) handle(intent)
+    }
+    const launch = await App.getLaunchUrl().catch(() => undefined)
+    if (launch?.url) openUrl(launch.url)
+    const opened = await App.addListener('appUrlOpen', event => openUrl(event.url))
     cleanups.push(() => void opened.remove())
     // Listen first, then collect anything that arrived before the listener existed — no gap for a share to fall into.
     const shared = await WishBridge.addListener('shareReceived', share => handle({ type: 'new', share }))
@@ -71,7 +78,7 @@ export async function listenForIntents(handle: (intent: AppIntent) => void) {
 
 /** Turn a share (text / link / image) into wish form fields. */
 export function shareToForm(share: IncomingShare) {
-  const url = share.url ?? share.text?.match(/https?:\/\/\S+/)?.[0] ?? ''
+  const url = (share.url ?? share.text?.match(/https?:\/\/\S+/)?.[0] ?? '').replace(/[).,!?]+$/, '')
   const leftover = (share.text ?? '').replace(url, '').replace(/\s+/g, ' ').trim()
   let title = (share.title ?? '').trim() || leftover
   if (!title && url) {

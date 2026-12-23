@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 
@@ -10,4 +10,5 @@ export default defineConfig({
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(process.env.WISHLIST_VERSION ?? pkg.version) },
   server: { host: '0.0.0.0', allowedHosts: true },
+  test: { include: ['src/**/*.test.ts'] },
 })

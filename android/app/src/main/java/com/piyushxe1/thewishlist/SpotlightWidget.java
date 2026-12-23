@@ -64,7 +64,7 @@ public class SpotlightWidget extends AppWidgetProvider {
             int position = Math.floorMod(index(context, id), wishes.size());
             JSONObject wish = wishes.get(position);
             String wishId = wish.optString("id");
-            views.setTextViewText(R.id.spot_category, "✦ " + wish.optString("category") + "  ·  " + (position + 1) + "/" + wishes.size());
+            views.setTextViewText(R.id.spot_category, wish.optString("category") + " · " + (position + 1) + "/" + wishes.size());
             views.setTextViewText(R.id.spot_title, wish.optString("title"));
             String note = wish.optString("note", "");
             views.setTextViewText(R.id.spot_note, note.isEmpty() ? wish.optString("kind") : note);
@@ -72,12 +72,12 @@ public class SpotlightWidget extends AppWidgetProvider {
                 int percent = WidgetStore.percent(wish);
                 views.setViewVisibility(R.id.spot_progress, View.VISIBLE);
                 views.setProgressBar(R.id.spot_progress, 100, percent, false);
-                views.setTextViewText(R.id.spot_amount, WidgetStore.money(wish.optDouble("saved", 0)) + " of " + WidgetStore.money(wish.optDouble("price", 0)));
-                views.setTextViewText(R.id.spot_percent, percent >= 100 ? "Ready ✦" : percent + "% there");
+                views.setTextViewText(R.id.spot_amount, WidgetStore.money(context, wish.optDouble("saved", 0)) + " / " + WidgetStore.money(context, wish.optDouble("price", 0)));
+                views.setTextViewText(R.id.spot_percent, percent >= 100 ? "SAVED" : percent + "%");
             } else {
                 views.setViewVisibility(R.id.spot_progress, View.GONE);
-                views.setTextViewText(R.id.spot_amount, "A wish without a price tag");
-                views.setTextViewText(R.id.spot_percent, "High".equals(wish.optString("priority")) ? "✦ favourite" : "");
+                views.setTextViewText(R.id.spot_amount, "No price tag");
+                views.setTextViewText(R.id.spot_percent, "High".equals(wish.optString("priority")) ? "MUST" : "SOMEDAY");
             }
             Bitmap picture = WidgetStore.picture(context, wish);
             if (picture != null) views.setImageViewBitmap(R.id.spot_image, picture);

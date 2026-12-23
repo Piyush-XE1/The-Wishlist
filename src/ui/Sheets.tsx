@@ -1,147 +1,321 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
-import { motion } from 'motion/react'
-import { ArrowUpRight, Bell, BellOff, Check, ImagePlus, Pencil, Plus, Share2, Trash2, Undo2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
+import { ExternalLink, ImagePlus, Link2, Pencil, Plus, Share2, Trash2, X } from 'lucide-react'
+import { CATEGORY_COLORS, KINDS, PRIORITIES, addedLabel, currencySymbol, isFunded, money, parseAmount, progressOf, quickAmounts } from '../core/model'
 import type { Category, Wish, WishForm } from '../core/model'
-import { FALLBACK_IMAGE, KINDS, money, progressOf } from '../core/model'
-import type { Reminder, Repeat } from '../core/settings'
 import { nextOccurrence, toLocalInput } from '../core/settings'
-import { Ring, spring } from './fx'
-import { Sheet } from './Sheet'
+import type { Repeat, Reminder } from '../core/settings'
+import type { Deposit } from '../core/useWishlist'
+import { Photo, Ruler, Sheet, Stamp, shortDate } from './kit'
 
-/** Shrink an uploaded picture so it fits comfortably in local storage. */
-export async function readImage(file: File): Promise<string> {
-  const source = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file) })
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = source })
-    const scale = Math.min(1, 1200 / Math.max(image.width, image.height))
-    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) })
-    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.82)
-  } catch { return source }
-}
-
+export const PRIORITY_LABEL: Record<string, string> = { High: 'Really want', Medium: 'Want', Low: 'Someday' }
 const REPEATS: { value: Repeat; label: string }[] = [{ value: 'none', label: 'Once' }, { value: 'day', label: 'Daily' }, { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]
-
-type FormSheetProps = {
-  open: boolean; editing: Wish | null; form: WishForm; setForm: (form: WishForm) => void; categories: Category[]
-  reminder: Reminder | null; setReminder: (reminder: Reminder | null) => void
-  onSubmit: (event: FormEvent) => void; onClose: () => void; onRemove: (wish: Wish) => void; onNotice: (message: string) => void
+const repeatText = (repeat: Repeat) => ({ none: '', day: ', every day', week: ', every week', month: ', every month' })[repeat]
+export const reminderText = (reminder: Reminder) => {
+  const next = nextOccurrence(reminder)
+  return next ? `${next.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${repeatText(reminder.repeat)}` : 'Passed'
 }
 
-export function WishFormSheet({ open, editing, form, setForm, categories, reminder, setReminder, onSubmit, onClose, onRemove, onNotice }: FormSheetProps) {
-  const set = (patch: Partial<WishForm>) => setForm({ ...form, ...patch })
-  const setImageFile = async (file?: File) => {
-    if (!file) return
-    const image = await readImage(file)
-    if (image.length > 2_000_000) { onNotice('Choose an image smaller than 1.5 MB.'); return }
-    set({ image })
+/** Shrink a chosen photo so it fits comfortably in storage (and in widgets). */
+async function readImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.decoding = 'async'
+    image.src = url
+    await image.decode()
+    const scale = Math.min(1, 1000 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.8)
+  } finally {
+    URL.revokeObjectURL(url)
   }
-  const preview = form.image || FALLBACK_IMAGE
-  return <Sheet id="wish-form" open={open} onClose={onClose} wide kicker={editing ? 'Edit a wish' : 'Make a note of it'} title={editing ? 'Change the details.' : 'What are you wishing for?'} intro="Add as much or as little as you like.">
-    <form className="form" onSubmit={onSubmit}>
-      <div className="form-preview">
-        <motion.img key={preview} src={preview} alt="" initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} onError={event => { event.currentTarget.src = FALLBACK_IMAGE }} />
-        <label className="upload-pill"><input type="file" accept="image/*" onChange={event => void setImageFile(event.target.files?.[0])} /><ImagePlus size={16} /> {form.image.startsWith('data:') ? 'Change picture' : 'Upload a picture'}</label>
+}
+
+function MoneyField({ label, value, onChange, hint, name }: { label: string; value: string; onChange: (value: string) => void; hint?: string; name: string }) {
+  const sym = currencySymbol()
+  return <label className="field"><span className="label">{label}</span>
+    <span className="money-input" style={{ '--sym-w': `${sym.length}ch` } as CSSProperties}>
+      <span className="sym">{sym}</span>
+      <input className="input" name={name} inputMode="decimal" autoComplete="off" placeholder="0" value={value} onChange={event => onChange(event.target.value.replace(/[^\d.,]/g, ''))} />
+    </span>
+    {hint && <span className="hint">{hint}</span>}
+  </label>
+}
+
+// ---------- add / edit ----------
+type FormProps = {
+  open: boolean; editing: Wish | null; initial: WishForm; categories: Category[]; reminder: Reminder | null
+  onSubmit: (form: WishForm, reminder: Reminder | null) => void
+  onClose: () => void; onDelete: (wish: Wish) => void; onNotice: (message: string) => void
+  onCreateCollection: (name: string) => string | null
+}
+export function WishFormSheet({ open, editing, initial, categories, reminder: initialReminder, onSubmit, onClose, onDelete, onNotice, onCreateCollection }: FormProps) {
+  const [form, setForm] = useState(initial)
+  const [reminder, setReminder] = useState<Reminder | null>(initialReminder)
+  const [linkMode, setLinkMode] = useState(false)
+  const [newCollection, setNewCollection] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const titleRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!open) return
+    setForm(initial); setReminder(initialReminder); setLinkMode(false); setNewCollection(null); setError('')
+    // On a fresh, empty wish, bring up the keyboard once the sheet has settled.
+    if (!initial.title) { const timer = window.setTimeout(() => titleRef.current?.focus(), 380); return () => window.clearTimeout(timer) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const set = <K extends keyof WishForm>(key: K, value: WishForm[K]) => setForm(current => ({ ...current, [key]: value }))
+  const price = parseAmount(form.price)
+  const saved = parseAmount(form.saved) ?? 0
+  const color = categories.find(category => category.name === form.category)?.color
+
+  const pick = async (file?: File) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { onNotice('That file is not a picture.'); return }
+    setBusy(true)
+    try { set('image', await readImage(file)) } catch { onNotice('That picture could not be opened. Try a JPEG or PNG.') } finally { setBusy(false) }
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!form.title.trim()) { setError('Give your wish a name.'); titleRef.current?.focus(); return }
+    if (form.price && price === null) { setError('The price should be a number.'); return }
+    onSubmit(form, reminder)
+  }
+  const addCollection = () => {
+    if (newCollection === null) return
+    const created = onCreateCollection(newCollection)
+    if (created) { set('category', created); setNewCollection(null) } else onNotice(newCollection.trim() ? 'You already have a collection with that name.' : 'Give the collection a name.')
+  }
+
+  return <Sheet open={open} onClose={onClose} full kicker={editing ? 'Edit wish' : 'New wish'} title={editing ? editing.title : 'What are you wishing for?'}
+    footer={<>
+      {editing && <button type="button" className="btn btn-ghost" style={{ flex: 'none' }} onClick={() => onDelete(editing)} aria-label="Delete this wish"><Trash2 size={18} /></button>}
+      <button type="submit" form="wish-form" className="btn btn-red" disabled={busy}>{editing ? 'Save changes' : 'Add to my list'}</button>
+    </>}>
+    <form id="wish-form" onSubmit={submit} noValidate>
+      <div className="field">
+        <span className="label">Picture</span>
+        <div className="photo-pick">
+          <div className="photo-thumb"><Photo wish={{ image: form.image, title: form.title || '?', kind: form.kind }} color={color} /></div>
+          <div className="photo-actions">
+            <label className="btn btn-small file-btn"><ImagePlus size={16} /> {busy ? 'Reading…' : form.image ? 'Change photo' : 'Choose photo'}
+              <input type="file" accept="image/*" onChange={event => { void pick(event.target.files?.[0]); event.target.value = '' }} /></label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setLinkMode(value => !value)}><Link2 size={16} /> Link</button>
+              {form.image && <button type="button" className="btn btn-small btn-ghost" onClick={() => set('image', '')}><X size={16} /> Remove</button>}
+            </div>
+          </div>
+        </div>
+        {linkMode && <input className="input" type="url" inputMode="url" placeholder="https://… picture address" value={form.image.startsWith('data:') ? '' : form.image} onChange={event => set('image', event.target.value)} />}
       </div>
-      <label className="field field-full"><span>Wish name <b>*</b></span><input autoFocus required maxLength={80} placeholder="A long weekend by the sea…" value={form.title} onChange={event => set({ title: event.target.value })} /></label>
-      <div className="form-row">
-        <label className="field"><span>Collection</span><select value={form.category} onChange={event => set({ category: event.target.value })}>{categories.map(category => <option key={category.name}>{category.name}</option>)}</select></label>
-        <label className="field"><span>Type</span><select value={form.kind} onChange={event => set({ kind: event.target.value })}>{KINDS.map(kind => <option key={kind}>{kind}</option>)}</select></label>
+
+      <label className="field"><span className="label">Name</span>
+        <input ref={titleRef} className="input big" name="title" placeholder="A proper reading chair" value={form.title} maxLength={120} enterKeyHint="next" onChange={event => { set('title', event.target.value); setError('') }} />
+        {error && <span className="error" role="alert">{error}</span>}
+      </label>
+
+      <div className="row2">
+        <MoneyField name="price" label="Price" value={form.price} onChange={value => set('price', value)} hint={form.price ? undefined : 'Leave empty for a someday wish'} />
+        <MoneyField name="saved" label="Already saved" value={form.saved} onChange={value => set('saved', value)} hint={price && saved >= price ? 'Fully saved' : undefined} />
       </div>
-      <div className="form-row">
-        <label className="field"><span>Price or goal <small>optional</small></span><div className="prefix"><i>$</i><input type="number" min="0" inputMode="decimal" placeholder="0" value={form.price} onChange={event => set({ price: event.target.value })} /></div></label>
-        <label className="field"><span>Already saved <small>optional</small></span><div className="prefix"><i>$</i><input type="number" min="0" inputMode="decimal" placeholder="0" value={form.saved} onChange={event => set({ saved: event.target.value })} /></div></label>
+
+      <div className="field"><span className="label">Collection</span>
+        <div className="chips">
+          {categories.map(category => <button type="button" key={category.name} className={`chip ${form.category === category.name ? 'on' : ''}`} style={{ '--c': category.color } as CSSProperties} onClick={() => set('category', category.name)}><span className="swatch" />{category.name}</button>)}
+          {newCollection === null && <button type="button" className="chip" onClick={() => setNewCollection('')}><Plus size={14} style={{ verticalAlign: -2 }} /> New</button>}
+        </div>
+        {newCollection !== null && <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+          <input className="input" autoFocus placeholder="Collection name" value={newCollection} onChange={event => setNewCollection(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCollection() } }} />
+          <button type="button" className="btn" onClick={addCollection}>Add</button>
+        </div>}
       </div>
-      <label className="field field-full"><span>A note for later</span><textarea rows={2} maxLength={200} placeholder="Why does this one stay with you?" value={form.note} onChange={event => set({ note: event.target.value })} /></label>
-      <div className="form-row">
-        <label className="field"><span>Picture link <small>optional</small></span><input type="text" placeholder="Paste an image link" value={form.image.startsWith('data:') ? 'Your picture is ready' : form.image} onChange={event => set({ image: event.target.value })} /></label>
-        <div className="field"><span>Priority</span><div className="segmented">{['Low', 'Medium', 'High'].map(level => <button type="button" key={level} className={form.priority === level ? 'on' : ''} onClick={() => set({ priority: level })}>{form.priority === level && <motion.i layoutId="priority-pill" transition={spring} />}<span>{level === 'High' ? '✦ High' : level}</span></button>)}</div></div>
+
+      <div className="field"><span className="label">How much do you want it?</span>
+        <div className="seg">{PRIORITIES.map(priority => <button type="button" key={priority} className={form.priority === priority ? 'on' : ''} onClick={() => set('priority', priority)}>{PRIORITY_LABEL[priority]}</button>)}</div>
       </div>
-      <div className="form-row">
-        <label className="field"><span>Link <small>optional</small></span><input type="url" placeholder="https://…" value={form.url} onChange={event => set({ url: event.target.value })} /></label>
-        <label className="field"><span>Tags <small>separate with commas</small></span><input placeholder="Travel, with Sam…" value={form.tags} onChange={event => set({ tags: event.target.value })} /></label>
+
+      <div className="field"><span className="label">What kind of wish</span>
+        <div className="chips">{KINDS.map(kind => <button type="button" key={kind} className={`chip ${form.kind === kind ? 'on' : ''}`} onClick={() => set('kind', kind)}>{kind}</button>)}</div>
       </div>
-      <ReminderField reminder={reminder} setReminder={setReminder} />
-      <div className="form-actions">
-        {editing && <button type="button" className="button-danger" onClick={() => onRemove(editing)}><Trash2 size={16} /> Remove wish</button>}
-        <button type="button" className="button-ghost" onClick={onClose}>Cancel</button>
-        <button className="button-glow" type="submit">{editing ? 'Save changes' : 'Save this wish'} <ArrowUpRight size={17} /></button>
+
+      <label className="field"><span className="label">Note</span>
+        <textarea className="textarea" placeholder="Why you want it, the colour, the size…" value={form.note} maxLength={600} onChange={event => set('note', event.target.value)} />
+      </label>
+      <label className="field"><span className="label">Shop link</span>
+        <input className="input" type="url" inputMode="url" placeholder="https://" value={form.url} onChange={event => set('url', event.target.value)} />
+      </label>
+      <label className="field"><span className="label">Tags</span>
+        <input className="input" placeholder="Design, For later" value={form.tags} onChange={event => set('tags', event.target.value)} />
+        <span className="hint">Separate tags with commas.</span>
+      </label>
+
+      <div className="field"><span className="label">Reminder</span>
+        <div className="toggle-row" style={{ paddingTop: 4 }}>
+          <div><b>Remind me about this</b><small>{reminder ? reminderText(reminder) : 'A nudge to put a little aside.'}</small></div>
+          <button type="button" role="switch" aria-checked={!!reminder} aria-label="Remind me about this" className="switch"
+            onClick={() => setReminder(reminder ? null : { at: (() => { const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(19, 0, 0, 0); return at.toISOString() })(), repeat: 'week' })} />
+        </div>
+        {reminder && <div style={{ display: 'grid', gap: 10 }}>
+          <input className="input" type="datetime-local" aria-label="Reminder time" value={toLocalInput(new Date(reminder.at))} onChange={event => { const at = new Date(event.target.value); if (!Number.isNaN(at.getTime())) setReminder({ ...reminder, at: at.toISOString() }) }} />
+          <div className="seg">{REPEATS.map(repeat => <button type="button" key={repeat.value} className={reminder.repeat === repeat.value ? 'on' : ''} onClick={() => setReminder({ ...reminder, repeat: repeat.value })}>{repeat.label}</button>)}</div>
+        </div>}
       </div>
     </form>
   </Sheet>
 }
 
-function ReminderField({ reminder, setReminder }: { reminder: Reminder | null; setReminder: (reminder: Reminder | null) => void }) {
-  const defaultAt = () => { const at = new Date(Date.now() + 86_400_000); at.setHours(19, 0, 0, 0); return toLocalInput(at) }
-  return <div className={`reminder-box ${reminder ? 'reminder-on' : ''}`}>
-    <button type="button" className="reminder-toggle" onClick={() => setReminder(reminder ? null : { at: new Date(defaultAt()).toISOString(), repeat: 'week' })}>
-      <span className="reminder-icon">{reminder ? <Bell size={18} /> : <BellOff size={18} />}</span>
-      <span><b>Remind me about this</b><small>{reminder ? 'A nudge with quick “add savings” buttons.' : 'Get a gentle notification when it matters.'}</small></span>
-      <span className={`switch ${reminder ? 'switch-on' : ''}`}><i /></span>
-    </button>
-    {reminder && <motion.div className="reminder-fields" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={spring}>
-      <label className="field"><span>Starting</span><input type="datetime-local" value={toLocalInput(new Date(reminder.at))} onChange={event => event.target.value && setReminder({ ...reminder, at: new Date(event.target.value).toISOString() })} /></label>
-      <div className="field"><span>Repeat</span><div className="segmented">{REPEATS.map(option => <button type="button" key={option.value} className={reminder.repeat === option.value ? 'on' : ''} onClick={() => setReminder({ ...reminder, repeat: option.value })}>{reminder.repeat === option.value && <motion.i layoutId="repeat-pill" transition={spring} />}<span>{option.label}</span></button>)}</div></div>
-    </motion.div>}
-  </div>
+// ---------- one wish ----------
+type DetailProps = {
+  wish: Wish | null; color?: string; number?: string; reminder: Reminder | null; deposits: Deposit[]; justGot: boolean
+  onClose: () => void; onEdit: (wish: Wish) => void; onSave: (wish: Wish) => void; onToggle: (wish: Wish) => void
+  onShare: (wish: Wish) => void; onDelete: (wish: Wish) => void; onUndoDeposit: (wish: Wish, deposit: Deposit) => void
 }
-
-type DetailProps = { wish: Wish | null; category?: Category; reminder: Reminder | null; onClose: () => void; onEdit: (wish: Wish) => void; onSave: (wish: Wish) => void; onToggle: (wish: Wish, from: Element) => void; onShare: (wish: Wish) => void; onRemove: (wish: Wish) => void }
-
-export function WishDetailSheet({ wish, category, reminder, onClose, onEdit, onSave, onToggle, onShare, onRemove }: DetailProps) {
-  const [last, setLast] = useState<Wish | null>(wish)
-  useEffect(() => { if (wish) setLast(wish) }, [wish])
-  const shown = wish ?? last
-  const next = reminder ? nextOccurrence(reminder) : null
-  return <Sheet id="wish-detail" open={!!wish} onClose={onClose} kicker={shown?.kind} title={shown?.title ?? ''} intro={shown?.note}
-    hero={shown && <div className="detail-hero"><motion.img src={shown.image || FALLBACK_IMAGE} alt="" initial={{ scale: 1.2 }} animate={{ scale: 1 }} transition={{ duration: 1.2 }} onError={event => { event.currentTarget.src = FALLBACK_IMAGE }} /><span className="detail-shade" />{shown.purchased && <span className="card-granted-stamp">Wish granted</span>}</div>}>
-    {shown && <div className="detail">
-      <div className="detail-meta"><span><i style={{ background: category?.color }} />{shown.category}</span><span>{shown.priority} priority</span><span>Added {shown.date.toLowerCase()}</span></div>
-      {shown.tags.length > 0 && <div className="tag-row">{shown.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
-      {shown.price !== null ? <div className="detail-fund">
-        <Ring id="detail" percent={progressOf(shown)} size={132} stroke={11}><b>{Math.round(progressOf(shown))}%</b><small>saved</small></Ring>
-        <div><strong>{money(shown.saved)}</strong><span>of {money(shown.price)}</span><p>{shown.saved >= shown.price ? 'Fully funded. All yours, if you want it.' : `${money(shown.price - shown.saved)} to go.`}</p>
-          {!shown.purchased && <button className="button-soft" onClick={() => onSave(shown)}><Plus size={16} /> Add savings</button>}</div>
-      </div> : <div className="thought thought-large"><span>A wish without a price tag — some things are priceless.</span><button onClick={() => onEdit(shown)}>Add a goal</button></div>}
-      <div className={`detail-reminder ${next ? 'on' : ''}`}><Bell size={16} />{next ? <>Next reminder {next.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{reminder?.repeat !== 'none' && <> · repeats {reminder?.repeat === 'day' ? 'daily' : `${reminder?.repeat}ly`}</>}</> : <>No reminder. <button onClick={() => onEdit(shown)}>Set one</button></>}</div>
-      <div className="detail-actions">
-        <button className={shown.purchased ? 'button-ghost' : 'button-glow'} onClick={event => onToggle(shown, event.currentTarget)}>{shown.purchased ? <><Undo2 size={16} /> Back on my list</> : <><Check size={16} /> It’s mine</>}</button>
-        <button className="button-ghost" onClick={() => onEdit(shown)}><Pencil size={16} /> Edit</button>
-        <button className="button-ghost" onClick={() => onShare(shown)}><Share2 size={16} /> Share</button>
-        {shown.url && <a className="button-ghost" href={shown.url} target="_blank" rel="noreferrer">See the link <ArrowUpRight size={15} /></a>}
-        <button className="button-danger icon-only" onClick={() => onRemove(shown)} aria-label="Remove wish"><Trash2 size={16} /></button>
+export function WishDetailSheet({ wish, color, number, reminder, deposits, justGot, onClose, onEdit, onSave, onToggle, onShare, onDelete, onUndoDeposit }: DetailProps) {
+  // Keep showing the last wish while the sheet slides away.
+  const last = useRef<Wish | null>(null)
+  if (wish) last.current = wish
+  const shown = wish ?? last.current
+  const priced = shown?.price !== null && shown?.price !== undefined
+  return <Sheet open={!!wish} onClose={onClose} full kicker={shown ? `No. ${number} · ${shown.category}` : ''} title={shown?.title ?? ''}>
+    {shown && <>
+      <div className="detail-photo" style={{ '--c': color } as CSSProperties}>
+        <Photo wish={shown} color={color} eager />
+        {shown.purchased && <Stamp big fresh={justGot} sub={shortDate()}>Got it</Stamp>}
+        {!shown.purchased && isFunded(shown) && <span className="ready-band">Fully saved · ready when you are</span>}
       </div>
-    </div>}
+      {shown.note && <p className="detail-note">{shown.note}</p>}
+      {priced && <div style={{ marginTop: 18 }}>
+        <div className="feature-money num" style={{ margin: '0 0 6px' }}><span><b>{money(shown.saved)}</b> of {money(shown.price!)}</span><span>{Math.round(progressOf(shown))}%</span></div>
+        <Ruler value={progressOf(shown)} big label="Saved so far" />
+      </div>}
+      <div className="facts">
+        {priced && <div className="fact"><span>Still to go</span><i /><span>{money(Math.max(0, shown.price! - shown.saved))}</span></div>}
+        <div className="fact"><span>Kind</span><i /><span>{shown.kind}</span></div>
+        <div className="fact"><span>Wanted</span><i /><span>{PRIORITY_LABEL[shown.priority] ?? shown.priority}</span></div>
+        <div className="fact"><span>Added</span><i /><span>{addedLabel(shown)}</span></div>
+        {reminder && !shown.purchased && <div className="fact"><span>Reminder</span><i /><span>{reminderText(reminder)}</span></div>}
+        {shown.url && <div className="fact"><span>Link</span><i /><span><a href={shown.url} target="_blank" rel="noreferrer">{(() => { try { return new URL(shown.url).hostname.replace(/^www\./, '') } catch { return shown.url } })()} <ExternalLink size={12} style={{ verticalAlign: -1 }} /></a></span></div>}
+      </div>
+      {!!shown.tags.length && <div className="tags">{shown.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}
+
+      <div className="detail-actions">
+        {priced && !shown.purchased && !isFunded(shown) && <button className="btn btn-ink btn-wide" onClick={() => onSave(shown)}><Plus size={17} /> Put money aside</button>}
+        <button className={`btn ${shown.purchased ? '' : isFunded(shown) || !priced ? 'btn-red btn-wide' : 'btn-wide'}`} onClick={() => onToggle(shown)}>{shown.purchased ? 'Move back to wanted' : 'I got it'}</button>
+        <button className="btn" onClick={() => onEdit(shown)}><Pencil size={16} /> Edit</button>
+        <button className="btn" onClick={() => onShare(shown)}><Share2 size={16} /> Share</button>
+        <button className="btn btn-ghost btn-wide" onClick={() => onDelete(shown)}><Trash2 size={16} /> Delete</button>
+      </div>
+
+      {priced && <div className="receipt" aria-label="Money put aside">
+        <div className="receipt-head">Put aside</div>
+        {deposits.length ? [...deposits].reverse().slice(0, 30).map(deposit => <div key={deposit.at} className="receipt-line">
+          <span>{shortDate(deposit.at)}</span><i /><span>+{money(deposit.amount)}</span>
+          <button onClick={() => onUndoDeposit(shown, deposit)} aria-label={`Take back ${money(deposit.amount)} from ${shortDate(deposit.at)}`}><X size={14} /></button>
+        </div>) : <div className="receipt-empty">Nothing put aside through the app yet.</div>}
+        <div className="receipt-total"><span>Total</span><span>{money(shown.saved)}</span></div>
+      </div>}
+    </>}
   </Sheet>
 }
 
-export function SavingsSheet({ wish, onClose, onAdd }: { wish: Wish | null; onClose: () => void; onAdd: (wish: Wish, amount: number, from: Element) => void }) {
-  const [amount, setAmount] = useState('25')
-  useEffect(() => { if (wish) setAmount('25') }, [wish])
-  const remaining = wish?.price ? Math.max(0, wish.price - wish.saved) : 0
-  const chips = [10, 25, 50, 100].filter(value => !remaining || value <= remaining * 1.5)
-  return <Sheet id="savings" open={!!wish} onClose={onClose} kicker="Put a little aside" title={<>Add savings to <em className="accent-text">{wish?.title}</em></>} intro={wish?.price ? `${money(wish.saved)} saved · ${money(remaining)} to go` : undefined}>
-    {wish && <form className="form" onSubmit={event => { event.preventDefault(); onAdd(wish, Number(amount), (event.nativeEvent as SubmitEvent).submitter ?? event.currentTarget) }}>
-      <div className="amount-input"><i>$</i><input autoFocus type="number" min="1" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} aria-label="Amount to add" /></div>
-      <div className="amount-chips">{chips.map(value => <button type="button" key={value} className={Number(amount) === value ? 'on' : ''} onClick={() => setAmount(String(value))}>+{money(value)}</button>)}{remaining > 0 && <button type="button" className={Number(amount) === remaining ? 'on' : ''} onClick={() => setAmount(String(remaining))}>The rest · {money(remaining)}</button>}</div>
-      <div className="form-actions"><button type="button" className="button-ghost" onClick={onClose}>Cancel</button><button className="button-glow" type="submit" disabled={!(Number(amount) > 0)}>Add {Number(amount) > 0 ? money(Number(amount)) : ''} <ArrowUpRight size={17} /></button></div>
+// ---------- put money aside ----------
+export function SavingsSheet({ wish, onClose, onAdd }: { wish: Wish | null; onClose: () => void; onAdd: (wish: Wish, amount: number) => void }) {
+  const [value, setValue] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const last = useRef<Wish | null>(null)
+  if (wish) last.current = wish
+  const shown = wish ?? last.current
+  useEffect(() => {
+    if (!wish) return
+    setValue('')
+    const timer = window.setTimeout(() => input.current?.focus(), 340)
+    return () => window.clearTimeout(timer)
+  }, [wish?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const amount = parseAmount(value) ?? 0
+  const rest = shown?.price ? Math.max(0, shown.price - shown.saved) : 0
+  const quick = useMemo(() => quickAmounts(), [])
+  const after = shown ? shown.saved + amount : 0
+  const submit = (event?: FormEvent) => { event?.preventDefault(); if (shown && amount > 0) onAdd(shown, amount) }
+  return <Sheet open={!!wish} onClose={onClose} kicker="Deposit slip" title={shown ? `Put aside for ${shown.title}` : ''}
+    footer={<button type="submit" form="slip" className="btn btn-red" disabled={!(amount > 0)}>{amount > 0 ? `Put ${money(amount)} aside` : 'Enter an amount'}</button>}>
+    {shown && <form id="slip" onSubmit={submit}>
+      <label className="slip-amount"><span className="sym">{currencySymbol()}</span>
+        <input ref={input} inputMode="decimal" enterKeyHint="done" placeholder="0" aria-label="Amount" size={Math.max(1, value.length)} value={value} onChange={event => setValue(event.target.value.replace(/[^\d.,]/g, ''))} />
+      </label>
+      <div className="slip-quick">
+        {quick.slice(0, rest && rest < quick[3] ? 3 : 4).map(step => <button type="button" key={step} onClick={() => setValue(String((parseAmount(value) ?? 0) + step))}>+{money(step)}</button>)}
+        {rest > 0 && rest < quick[3] && <button type="button" onClick={() => setValue(String(rest))}>The rest</button>}
+      </div>
+      {shown.price && <div className="slip-preview">
+        <div className="money-line"><span>{money(after)} of {money(shown.price)}</span><span>{Math.min(100, Math.round(after / shown.price * 100))}%</span></div>
+        <Ruler value={Math.min(100, after / shown.price * 100)} big label="After this" />
+        {rest > 0 && <p className="hint" style={{ marginTop: 10 }}>{amount >= rest ? 'That covers it. Fully saved.' : `${money(Math.max(0, rest - amount))} to go after this.`}</p>}
+      </div>}
     </form>}
   </Sheet>
 }
 
-export function CollectionSheet({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (name: string) => boolean }) {
+// ---------- collections ----------
+type CollectionProps = {
+  open: boolean; editing: Category | null; categories: Category[]; count: number
+  onClose: () => void
+  onCreate: (name: string) => boolean
+  onRename: (from: string, to: string, color: string) => boolean
+  onRemove: (name: string, moveTo: string) => void
+}
+export function CollectionSheet({ open, editing, categories, count, onClose, onCreate, onRename, onRemove }: CollectionProps) {
   const [name, setName] = useState('')
-  return <Sheet id="collection" open={open} onClose={onClose} kicker="Your collections" title="A new collection." intro="Give a group of wishes a place of its own.">
-    <form className="form" onSubmit={event => { event.preventDefault(); if (onCreate(name)) setName('') }}>
-      <label className="field field-full"><span>Collection name <b>*</b></span><input autoFocus required maxLength={35} placeholder="For the little luxuries…" value={name} onChange={event => setName(event.target.value)} /></label>
-      <div className="form-actions"><button type="button" className="button-ghost" onClick={onClose}>Cancel</button><button className="button-glow" type="submit">Create collection <Plus size={17} /></button></div>
+  const [color, setColor] = useState(CATEGORY_COLORS[0])
+  const [moveTo, setMoveTo] = useState('')
+  const [error, setError] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    setName(editing?.name ?? ''); setColor(editing?.color ?? CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length]); setError(''); setConfirming(false)
+    setMoveTo(categories.find(category => category.name !== editing?.name)?.name ?? '')
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!name.trim()) { setError('Give the collection a name.'); return }
+    const ok = editing ? onRename(editing.name, name, color) : onCreate(name)
+    if (!ok) setError('You already have a collection with that name.')
+  }
+  const others = categories.filter(category => category.name !== editing?.name)
+  return <Sheet open={open} onClose={onClose} kicker={editing ? 'Collection' : 'New collection'} title={editing ? editing.name : 'Name a collection'}
+    footer={<button type="submit" form="collection" className="btn btn-red">{editing ? 'Save' : 'Create'}</button>}>
+    <form id="collection" onSubmit={submit}>
+      <label className="field"><span className="label">Name</span>
+        <input className="input big" autoFocus={!editing} value={name} maxLength={40} placeholder="Birthday ideas" onChange={event => { setName(event.target.value); setError('') }} />
+        {error && <span className="error" role="alert">{error}</span>}
+      </label>
+      {editing && <div className="field"><span className="label">Colour</span>
+        <div className="chips">{CATEGORY_COLORS.map(option => <button type="button" key={option} className={`chip ${color === option ? 'on' : ''}`} aria-label={`Colour ${option}`} onClick={() => setColor(option)}><span className="swatch" style={{ '--c': option, margin: 0 } as CSSProperties} /></button>)}</div>
+      </div>}
     </form>
+    {editing && others.length > 0 && <div className="section" style={{ marginTop: 8 }}>
+      <span className="label">Delete</span>
+      {!confirming ? <button className="list-btn" onClick={() => setConfirming(true)}><Trash2 size={18} /><div><b>Delete this collection</b><small>{count ? `Its ${count} ${count === 1 ? 'wish moves' : 'wishes move'} to another collection.` : 'It is empty.'}</small></div></button>
+        : <div style={{ display: 'grid', gap: 10, paddingTop: 10 }}>
+          {count > 0 && <label className="field" style={{ marginBottom: 0 }}><span className="label">Move its wishes to</span>
+            <select className="select" value={moveTo} onChange={event => setMoveTo(event.target.value)}>{others.map(category => <option key={category.name}>{category.name}</option>)}</select></label>}
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn" style={{ flex: 1 }} onClick={() => setConfirming(false)}>Keep it</button><button className="btn btn-red" style={{ flex: 1 }} onClick={() => onRemove(editing.name, moveTo)}>Delete</button></div>
+        </div>}
+    </div>}
   </Sheet>
 }
 
+// ---------- confirm ----------
 export function ConfirmSheet({ wish, onClose, onConfirm }: { wish: Wish | null; onClose: () => void; onConfirm: (wish: Wish) => void }) {
-  return <Sheet id="confirm" open={!!wish} onClose={onClose} kicker="Are you sure?" title={<>Remove “{wish?.title}” from your wish book?</>} intro="You can always add it again later.">
-    <div className="form-actions"><button className="button-ghost" autoFocus onClick={onClose}>Keep it</button><button className="button-danger" onClick={() => wish && onConfirm(wish)}><Trash2 size={16} /> Remove wish</button></div>
+  const last = useRef<Wish | null>(null)
+  if (wish) last.current = wish
+  const shown = wish ?? last.current
+  return <Sheet open={!!wish} onClose={onClose} kicker="Delete" title={`Delete ${shown?.title ?? 'this wish'}?`}
+    footer={<><button className="btn" onClick={onClose}>Keep it</button><button className="btn btn-red" onClick={() => shown && onConfirm(shown)}><Trash2 size={16} /> Delete</button></>}>
+    <p style={{ margin: 0, color: 'var(--ink-2)' }}>It comes off your list{shown?.saved ? `, along with the ${money(shown.saved)} you noted as saved` : ''}. You can undo this for a few seconds.</p>
   </Sheet>
 }
+

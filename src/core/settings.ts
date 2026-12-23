@@ -15,6 +15,7 @@ export type Settings = {
   digestHour: number
   checkIns: boolean
   haptics: boolean
+  currency: string // ISO code; '' means "guess from the phone's language"
 }
 
 export const SETTINGS_KEY = 'wishlist-settings-v1'
@@ -22,19 +23,26 @@ export const REMINDERS_KEY = 'wishlist-reminders-v1'
 
 export const defaultSettings: Settings = {
   name: '', theme: 'system', onboarded: false, notifications: false,
-  weeklyDigest: true, digestWeekday: 1, digestHour: 10, checkIns: true, haptics: true,
+  weeklyDigest: true, digestWeekday: 1, digestHour: 10, checkIns: true, haptics: true, currency: '',
 }
 
 export function loadSettings(): Settings {
-  try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') } } catch { return defaultSettings }
+  try {
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
+    return { ...defaultSettings, ...(stored && typeof stored === 'object' ? stored : {}) }
+  } catch { return defaultSettings }
 }
 export function saveSettings(settings: Settings) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* storage full: settings are optional */ }
 }
-export function loadReminders(): Record<string, Reminder> {
-  try { return JSON.parse(localStorage.getItem(REMINDERS_KEY) ?? '{}') } catch { return {} }
+export type StoredReminder = Reminder & { snoozedUntil?: string }
+export function loadReminders(): Record<string, StoredReminder> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(REMINDERS_KEY) ?? '{}')
+    return stored && typeof stored === 'object' ? stored : {}
+  } catch { return {} }
 }
-export function saveReminders(reminders: Record<string, Reminder>) {
+export function saveReminders(reminders: Record<string, StoredReminder>) {
   try { localStorage.setItem(REMINDERS_KEY, JSON.stringify(reminders)) } catch { /* ignore */ }
 }
 
@@ -47,10 +55,16 @@ export function nextOccurrence(reminder: Reminder, from = new Date()): Date | nu
   if (at > from) return at
   if (reminder.repeat === 'none') return null
   const next = new Date(at)
+  const day = at.getDate()
   while (next <= from) {
     if (reminder.repeat === 'day') next.setDate(next.getDate() + 1)
     else if (reminder.repeat === 'week') next.setDate(next.getDate() + 7)
-    else next.setMonth(next.getMonth() + 1)
+    else {
+      // Monthly on the 31st falls back to the month's last day instead of spilling into the next month.
+      next.setDate(1)
+      next.setMonth(next.getMonth() + 1)
+      next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()))
+    }
   }
   return next
 }

@@ -44,11 +44,11 @@ public class ListWidgetService extends RemoteViewsService {
             row.setTextViewText(R.id.item_title, wish.optString("title"));
             row.setTextColor(R.id.item_dot, WidgetStore.color(wish));
             if (wish.isNull("price")) {
-                row.setTextViewText(R.id.item_meta, "someday");
+                row.setTextViewText(R.id.item_meta, "—");
                 row.setViewVisibility(R.id.item_progress, View.GONE);
             } else {
                 int percent = WidgetStore.percent(wish);
-                row.setTextViewText(R.id.item_meta, percent >= 100 ? "ready ✦" : percent + "%");
+                row.setTextViewText(R.id.item_meta, percent >= 100 ? "SAVED" : percent + "%");
                 row.setViewVisibility(R.id.item_progress, View.VISIBLE);
                 row.setProgressBar(R.id.item_progress, 100, percent, false);
             }

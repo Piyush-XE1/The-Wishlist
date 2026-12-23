@@ -187,9 +187,17 @@ public final class WidgetStore {
         return PendingIntent.getActivity(context, uri.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static String money(double value) {
-        NumberFormat format = NumberFormat.getCurrencyInstance(Locale.US);
+    /** An amount in the currency chosen in the app (falls back to the phone's own). */
+    static String money(Context context, double value) {
+        NumberFormat format = NumberFormat.getCurrencyInstance(Locale.getDefault());
+        try {
+            String code = data(context).optString("currency", "");
+            if (!code.isEmpty()) format.setCurrency(java.util.Currency.getInstance(code));
+        } catch (Exception ignored) {
+            // Unknown code: keep the phone's currency.
+        }
         format.setMaximumFractionDigits(0);
+        format.setMinimumFractionDigits(0);
         return format.format(value);
     }
 
