@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient android:angle="315" android:startColor="#FFB79BFF" android:centerColor="#FFFF7AB6" android:endColor="#FFFFD27A" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_shortcut_search_glyph" android:gravity="center" android:width="24dp" android:height="24dp" />
+</layer-list>
