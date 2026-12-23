@@ -1,12 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f3efe4" />
-    <link rel="icon" type="image/svg+xml" href="/wishbook-icon.svg" />
-    <meta name="description" content="A thoughtful place to keep the things you hope for." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07060f" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="A thoughtful place to keep the things you hope for — save toward them, get gentle reminders, and celebrate when they come true." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="The Wishlist — Keep a little wonder" />
+    <meta property="og:description" content="A thoughtful place to keep the things you hope for." />
+    <meta property="og:image" content="./icons/icon-512.png" />
+    <link rel="icon" type="image/svg+xml" href="./wishbook-icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <title>The Wishlist — Keep a little wonder</title>
+    <script>
+      // Apply the saved theme before first paint so there is no flash.
+      try {
+        var s = JSON.parse(localStorage.getItem('wishlist-settings-v1') || '{}');
+        var t = s.theme && s.theme !== 'system' ? s.theme : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

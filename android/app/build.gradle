@@ -1,5 +1,22 @@
 apply plugin: 'com.android.application'
 
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// CI passes -PwishVersionCode / -PwishVersionName so every release can upgrade the last one.
+def wishVersionCode = (project.findProperty('wishVersionCode') ?: '1').toString().toInteger()
+def wishVersionName = (project.findProperty('wishVersionName') ?: '2.0.0').toString()
+
+// Release signing: a real keystore from the environment (GitHub secrets) when one is configured,
+// otherwise the project's checked-in development keystore. Using a stable key either way means a
+// newer APK from the releases page installs over an older one instead of failing to update.
+def releaseStore = System.getenv('WISHLIST_KEYSTORE_FILE')
+def hasReleaseStore = releaseStore != null && !releaseStore.isEmpty() && file(releaseStore).exists()
+
 android {
     namespace = "com.piyushxe1.thewishlist"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +24,8 @@ android {
         applicationId "com.piyushxe1.thewishlist"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode wishVersionCode
+        versionName wishVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,17 +33,31 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+    signingConfigs {
+        wishlist {
+            if (hasReleaseStore) {
+                storeFile file(releaseStore)
+                storePassword System.getenv('WISHLIST_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('WISHLIST_KEY_ALIAS')
+                keyPassword System.getenv('WISHLIST_KEY_PASSWORD')
+            } else {
+                storeFile file('wishlist-dev.keystore')
+                storePassword 'wishlist'
+                keyAlias 'wishlist'
+                keyPassword 'wishlist'
+            }
         }
     }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.wishlist
+        }
+        release {
+            signingConfig signingConfigs.wishlist
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
     }
 }
 

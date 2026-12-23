@@ -1,0 +1,122 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Also publish this build as a GitHub release (uses the version in package.json)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Work out the version
+        id: version
+        run: |
+          base=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then name="${GITHUB_REF_NAME#v}"; else name="$base"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+          echo "Building The Wishlist $name (version code ${{ github.run_number }})"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        run: npm run build
+        env:
+          WISHLIST_VERSION: ${{ steps.version.outputs.name }}
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Use the release keystore if one is configured
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WISHLIST_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "WISHLIST_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "Signing with the release keystore from secrets."
+          else
+            echo "No WISHLIST_KEYSTORE_BASE64 secret: signing with the project's development keystore."
+          fi
+
+      - name: Build the signed APK
+        working-directory: android
+        env:
+          WISHLIST_KEYSTORE_PASSWORD: ${{ secrets.WISHLIST_KEYSTORE_PASSWORD }}
+          WISHLIST_KEY_ALIAS: ${{ secrets.WISHLIST_KEY_ALIAS }}
+          WISHLIST_KEY_PASSWORD: ${{ secrets.WISHLIST_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -PwishVersionCode=${{ github.run_number }} -PwishVersionName=${{ steps.version.outputs.name }}
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/the-wishlist.apk
+          cp out/the-wishlist.apk "out/the-wishlist-${{ steps.version.outputs.name }}.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-wishlist-android
+          path: out/the-wishlist-${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: The Wishlist ${{ steps.version.outputs.name }}
+          make_latest: true
+          files: |
+            out/the-wishlist.apk
+            out/the-wishlist-${{ steps.version.outputs.name }}.apk
+          body: |
+            ## ✦ The Wishlist ${{ steps.version.outputs.name }}
+
+            **Install:** download `the-wishlist.apk` below on your Android phone (Android 8.0+), open it, and allow installs from your browser if asked. Newer releases install over older ones and keep your list.
+
+            ### What's inside
+            - A completely redesigned app: living night-sky backdrop, wishes orbiting a glowing orb, 3D tilt cards, celebrations when a wish comes true, light and dark themes
+            - **Home screen widgets** — *Spotlight* (one wish with its photo and progress, flip with the arrows), *Savings pulse* (total saved + progress ring + quick add) and *Wish list* (scrollable)
+            - **Notifications** — per-wish reminders (once, daily, weekly, monthly) with *Add $25*, *Add amount* (type right in the notification) and *Tomorrow* buttons; a weekly digest; gentle check-ins; celebrations
+            - **Share to wishlist** — share a link, text or photo from any app straight into a new wish
+            - Launcher shortcuts (long-press the icon), a Quick Settings tile, haptics, backups and a transfer link to move your list to the website
+
+            Built from ${{ github.sha }}.

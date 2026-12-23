@@ -4,4 +4,29 @@
     <string name="title_activity_main">The Wishlist</string>
     <string name="package_name">com.piyushxe1.thewishlist</string>
     <string name="custom_url_scheme">com.piyushxe1.thewishlist</string>
+
+    <string name="widget_spotlight_label">Wish spotlight</string>
+    <string name="widget_spotlight_description">One wish at a time, with its picture and savings progress.</string>
+    <string name="widget_spotlight_kicker">✦ On your list</string>
+    <string name="widget_pulse_label">Savings pulse</string>
+    <string name="widget_pulse_description">How much you have saved toward every wish.</string>
+    <string name="widget_pulse_kicker">Saved so far</string>
+    <string name="widget_list_label">Wish list</string>
+    <string name="widget_list_description">Everything you are wishing for, at a glance.</string>
+    <string name="widget_list_kicker">The Wishlist</string>
+    <string name="widget_list_title">What I’m wishing for</string>
+    <string name="widget_empty_title">Make a wish</string>
+    <string name="widget_empty_body">Open The Wishlist to add something you are looking forward to.</string>
+    <string name="widget_add">New wish</string>
+    <string name="widget_next">Next wish</string>
+    <string name="widget_previous">Previous wish</string>
+
+    <string name="shortcut_new_short">New wish</string>
+    <string name="shortcut_new_long">Make a new wish</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search your wishes</string>
+    <string name="shortcut_mine_short">Already mine</string>
+    <string name="shortcut_mine_long">Wishes that came true</string>
+    <string name="tile_label">New wish</string>
+    <string name="share_label">Add to wishlist</string>
 </resources>
