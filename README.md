@@ -60,7 +60,7 @@ Requires Node.js 24+, Java 21 and the Android SDK.
 npm run android:debug
 ```
 
-The **Android APK** workflow (`.github/workflows/android.yml`) builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Pushing a tag like `v2.0.1`, or publishing a release on GitHub, builds the APK and attaches `the-wishlist.apk` to that release** (you can also run the workflow manually with *Also publish this build as a GitHub release*). Bump `version` in `package.json` to match.
+The **Android APK** workflow (`.github/workflows/android.yml`) builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Releases are automatic:** when a push to `main` carries a `package.json` version that has no release yet, the workflow publishes release `v<version>` with `the-wishlist.apk` attached. So to ship an update, bump `version` in `package.json` and merge to `main`. Pushing a tag like `v2.0.1`, publishing a release on GitHub, or running the workflow manually with *Also publish this build as a GitHub release* does the same.
 
 **Signing.** Without secrets, APKs are signed with the development keystore checked in at `android/app/wishlist-dev.keystore`, so every release installs over the previous one. Before publishing to Google Play, create your own keystore and add these repository secrets; the workflow will use it automatically:
 `WISHLIST_KEYSTORE_BASE64` (the keystore, base64-encoded), `WISHLIST_KEYSTORE_PASSWORD`, `WISHLIST_KEY_ALIAS`, `WISHLIST_KEY_PASSWORD`. (Switching keys means users must uninstall the old build once.)
