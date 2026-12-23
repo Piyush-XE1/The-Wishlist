@@ -1,32 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { AnimatePresence, LayoutGroup, MotionConfig, motion, useScroll, useSpring } from 'motion/react'
-import { Bell, Heart, Home, Plus, Search, Settings2, Sparkles, X } from 'lucide-react'
+import { AnimatePresence, MotionConfig } from 'motion/react'
+import { Heart, LayoutGrid, Plus, Search, Settings2 } from 'lucide-react'
 import { App as CapApp } from '@capacitor/app'
-import { blankForm, formFromWish, money, progressOf, spotlightOrder, wishFromForm } from './core/model'
-import type { Wish, WishForm } from './core/model'
+import { SystemBars, SystemBarsStyle } from '@capacitor/core'
+import { blankForm, catalogueNumbers, formFromWish, guessCurrency, money, progressOf, setCurrency, spotlightOrder, wishFromForm } from './core/model'
+import type { Category, Wish, WishForm } from './core/model'
 import { useWishlist } from './core/useWishlist'
+import type { Deposit } from './core/useWishlist'
 import { loadReminders, loadSettings, saveReminders, saveSettings } from './core/settings'
-import type { Reminder, Settings } from './core/settings'
+import type { Reminder, Settings, StoredReminder } from './core/settings'
 import { WishBridge, isNative } from './native/bridge'
 import type { WidgetKind, WidgetPayload } from './native/bridge'
 import { feel, setHapticsEnabled, shareText } from './native/feedback'
-import { listenForIntents, SITE_URL, shareToForm } from './native/links'
+import { SITE_URL, listenForIntents, shareToForm } from './native/links'
 import type { AppIntent } from './native/links'
-import { notifyNow, onNotificationAction, openExactAlarmSettings, permissionState, requestPermission, syncNotifications } from './native/notifications'
+import { notifyNow, onNotificationAction, openExactAlarmSettings, permissionState, quickSave, requestPermission, syncNotifications } from './native/notifications'
 import type { NotificationAction } from './native/notifications'
 import { exportBackup, makeTransferLink, parseBackup, readTransferPayload } from './native/backup'
-import { Sky } from './ui/Sky'
-import { Hero } from './ui/Hero'
-import { Collections, Overview, Ribbon, Shelf } from './ui/Shelf'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import { Toasts } from './ui/kit'
+import type { Toast } from './ui/kit'
+import { Feature, Masthead } from './ui/Masthead'
+import { Catalogue } from './ui/Catalogue'
 import { CollectionSheet, ConfirmSheet, SavingsSheet, WishDetailSheet, WishFormSheet } from './ui/Sheets'
-import { ConnectSheet, Onboarding } from './ui/Connect'
-import { Toasts } from './ui/Sheet'
-import type { Toast } from './ui/Sheet'
-import { burstFrom, celebrate, grandCelebration } from './ui/celebrate'
-import { Magnetic, spring } from './ui/fx'
+import { SettingsSheet, Welcome } from './ui/Settings'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+const ASKED_KEY = 'wishlist-asked-notifications'
 
 export default function App() {
   // ---------- toasts ----------
@@ -34,213 +34,261 @@ export default function App() {
   const dismissToast = useCallback((id: number) => setToasts(list => list.filter(toast => toast.id !== id)), [])
   const announce = useCallback((message: string, tone: Toast['tone'] = 'plain', action?: Toast['action']) => {
     const id = Date.now() + Math.random()
-    setToasts(list => [...list.slice(-2), { id, message, tone, action }])
-    window.setTimeout(() => dismissToast(id), action ? 5200 : 3000)
+    setToasts(list => [...list.slice(-1), { id, message, tone, action }])
+    window.setTimeout(() => dismissToast(id), action ? 6000 : 3200)
   }, [dismissToast])
 
-  // ---------- core state ----------
-  const list = useWishlist(useCallback((message: string) => announce(message, 'warn'), [announce]))
-  const { wishes, categories, query, setQuery, showPurchased, setShowPurchased, setActiveCategory, totals } = list
+  // ---------- settings come first: they decide the currency every amount is drawn in ----------
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const [reminders, setReminders] = useState<Record<string, Reminder & { snoozedUntil?: string }>>(loadReminders)
   const update = useCallback((patch: Partial<Settings>) => setSettings(current => { const next = { ...current, ...patch }; saveSettings(next); return next }), [])
-  const persistReminders = useCallback((next: Record<string, Reminder>) => { setReminders(next); saveReminders(next) }, [])
+  const currency = settings.currency || guessCurrency()
+  setCurrency(currency, navigator.language)
 
-  // ---------- theme ----------
+  const list = useWishlist(useCallback((message: string) => announce(message, 'warn'), [announce]))
+  const { wishes, categories, ledger, totals, setShowPurchased, setActiveCategory, setQuery } = list
+  const [reminders, setReminders] = useState<Record<string, StoredReminder>>(loadReminders)
+  const remindersRef = useRef(reminders)
+  const persistReminders = useCallback((next: Record<string, StoredReminder>) => { remindersRef.current = next; setReminders(next); saveReminders(next) }, [])
+
+  const colors = useMemo(() => new Map(categories.map(category => [category.name, category.color])), [categories])
+  const numbers = useMemo(() => catalogueNumbers(wishes), [wishes])
+
+  // ---------- theme + system bars ----------
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => { const media = window.matchMedia('(prefers-color-scheme: dark)'); const on = () => setSystemDark(media.matches); media.addEventListener('change', on); return () => media.removeEventListener('change', on) }, [])
   const theme = settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : settings.theme
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#07060f' : '#fbf6ef')
-    if (isNative) void import('@capacitor/status-bar').then(({ StatusBar, Style }) => StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }).catch(() => undefined))
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#151412' : '#f1ece2')
+    if (isNative) void SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined)
   }, [theme])
   useEffect(() => setHapticsEnabled(settings.haptics), [settings.haptics])
 
-  // ---------- sheets ----------
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Wish | null>(null)
-  const [form, setForm] = useState<WishForm>(blankForm)
-  const [formReminder, setFormReminder] = useState<Reminder | null>(null)
+  // ---------- layers ----------
+  const [form, setForm] = useState<{ open: boolean; editing: Wish | null; initial: WishForm; reminder: Reminder | null }>({ open: false, editing: null, initial: blankForm, reminder: null })
   const [detailId, setDetailId] = useState<string | null>(null)
   const [savingsId, setSavingsId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
-  const [collectionOpen, setCollectionOpen] = useState(false)
-  const [connectOpen, setConnectOpen] = useState(false)
+  const [collection, setCollection] = useState<{ open: boolean; editing: Category | null }>({ open: false, editing: null })
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [highlight, setHighlight] = useState<string | null>(null)
-  const [streak, setStreak] = useState(0)
-  const searchInput = useRef<HTMLInputElement>(null)
-  const byId = useCallback((id: string | null) => wishes.find(wish => wish.id === id) ?? null, [wishes])
+  const [fresh, setFresh] = useState<string | null>(null)
+  const [justGot, setJustGot] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const byId = list.byId
+
+  const flash = (setter: (id: string | null) => void, id: string, ms = 2200) => { setter(id); window.setTimeout(() => setter(null), ms) }
+  const scrollToWish = (id: string) => window.setTimeout(() => document.getElementById(`wish-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120)
 
   const openNewWish = useCallback((prefill?: Partial<WishForm>) => {
-    setEditing(null); setFormReminder(null)
-    setForm({ ...blankForm, category: categories[0]?.name ?? 'For the home', ...prefill })
-    setDetailId(null); setFormOpen(true); feel('soft')
-  }, [categories])
+    const category = list.activeCategory !== 'Everything' ? list.activeCategory : categories[0]?.name ?? blankForm.category
+    setForm({ open: true, editing: null, initial: { ...blankForm, category, ...prefill }, reminder: null })
+    setDetailId(null); setSavingsId(null); feel('soft')
+  }, [categories, list.activeCategory])
   const openEdit = useCallback((wish: Wish) => {
-    setEditing(wish); setForm(formFromWish(wish)); setFormReminder(reminders[wish.id] ?? null)
-    setDetailId(null); setFormOpen(true)
-  }, [reminders])
-  const openWish = useCallback((wish: Wish) => { setDetailId(wish.id); feel('soft') }, [])
-
-  const saveWish = (event: FormEvent) => {
-    event.preventDefault()
-    const wish = wishFromForm(form, editing)
-    if (!wish) return
-    list.upsertWish(wish, !!editing)
-    const nextReminders = { ...reminders }
-    if (formReminder) nextReminders[wish.id] = formReminder; else delete nextReminders[wish.id]
-    persistReminders(nextReminders)
-    setFormOpen(false); setEditing(null)
-    feel('success')
-    if (!editing) { setStreak(value => value + 1); setHighlight(wish.id); window.setTimeout(() => setHighlight(null), 2600) }
-    announce(editing ? 'Wish updated.' : 'Tucked away for later.', 'joy')
-    if (formReminder && !settings.notifications) announce('Turn on notifications to get this reminder.', 'plain', { label: 'Turn on', run: () => void enableNotifications(true) })
-  }
-  const toggleMine = useCallback((wish: Wish, from?: Element) => {
-    list.togglePurchased(wish)
-    if (!wish.purchased) {
-      feel('celebrate'); if (from) burstFrom(from, 60); window.setTimeout(grandCelebration, 250)
-      announce('One for the memory box. Wish granted ✦', 'joy', { label: 'Undo', run: () => list.togglePurchased({ ...wish, purchased: true }) })
-    } else { feel('tap'); announce('Back on the list.') }
+    setForm({ open: true, editing: wish, initial: formFromWish(wish), reminder: remindersRef.current[wish.id] ?? null })
     setDetailId(null)
-  }, [list, announce])
-  const addSavings = useCallback((wish: Wish, amount: number, from?: Element) => {
-    const result = list.addSavings(wish, amount)
-    if (!result) return
-    setSavingsId(null)
-    if (result.funded) { feel('celebrate'); grandCelebration(); announce(`${wish.title} is fully saved for! ✦`, 'joy', { label: 'It’s mine', run: () => toggleMine({ ...wish, saved: result.after }) }) }
-    else {
-      feel('success'); if (from) burstFrom(from, 24)
-      const price = wish.price
-      const crossed = price ? [25, 50, 75].find(mark => result.before / price * 100 < mark && result.after / price * 100 >= mark) : undefined
-      announce(crossed ? `${crossed}% of the way to ${wish.title}!` : `Added ${money(amount)} to ${wish.title}.`, crossed ? 'joy' : 'plain')
-      if (crossed) celebrate({ amount: 50 })
-    }
-  }, [list, announce, toggleMine])
-  const removeWish = (wish: Wish) => {
-    list.removeWish(wish)
-    const next = { ...reminders }; delete next[wish.id]; persistReminders(next)
-    setConfirmId(null); setFormOpen(false); setDetailId(null)
-    feel('warning'); announce('Wish removed.')
-  }
-  const shareWish = async (wish: Wish) => {
-    const text = wish.price ? `I’m saving for ${wish.title} — ${Math.round(progressOf(wish))}% there! ✦` : `On my wishlist: ${wish.title} ✦`
-    const outcome = await shareText(wish.title, wish.note ? `${text}\n“${wish.note}”` : text, wish.url || undefined)
-    if (outcome === 'copied') announce('Copied to your clipboard.')
-  }
+  }, [])
+  const openWish = useCallback((wish: Wish) => { setDetailId(wish.id); feel('soft') }, [])
+  const openSavings = useCallback((wish: Wish) => { setSavingsId(wish.id); feel('soft') }, [])
 
   // ---------- notifications ----------
   const [permission, setPermission] = useState('prompt')
-  useEffect(() => { void permissionState().then(setPermission) }, [])
+  const [exactAllowed, setExactAllowed] = useState<boolean | null>(null)
+  const refreshPermission = useCallback(async () => {
+    setPermission(await permissionState().catch(() => 'unsupported'))
+    if (isNative) setExactAllowed(await LocalNotifications.checkExactNotificationSetting().then(result => result.exact_alarm === 'granted').catch(() => null))
+  }, [])
+  useEffect(() => { void refreshPermission() }, [refreshPermission])
   const enableNotifications = useCallback(async (on: boolean) => {
     if (!on) { update({ notifications: false }); return }
     if (permission === 'denied' && isNative) { await WishBridge.openNotificationSettings(); return }
-    const result = await requestPermission()
+    const result = await requestPermission().catch(() => 'denied' as const)
     setPermission(result)
     update({ notifications: result === 'granted' })
-    if (result === 'granted') { feel('success'); announce('Notifications are on. We’ll keep it gentle.', 'joy') }
-    else if (result === 'denied') announce('Notifications are blocked. You can allow them in system settings.', 'warn')
+    if (result === 'granted') { feel('success'); announce('Notifications are on. Gentle ones, promise.', 'joy') }
+    else if (result === 'denied') announce('Notifications are blocked. You can allow them in your phone’s settings.', 'warn')
+    else announce('This browser can’t show notifications.', 'warn')
   }, [permission, update, announce])
 
+  const syncKey = `${permission}:${currency}`
+  const lastSyncKey = useRef('')
   useEffect(() => {
-    const timer = window.setTimeout(() => void syncNotifications(wishes, settings, reminders), 700)
+    const force = lastSyncKey.current !== syncKey
+    lastSyncKey.current = syncKey
+    const timer = window.setTimeout(() => void syncNotifications(wishes, settings, reminders, force), 600)
     return () => window.clearTimeout(timer)
-  }, [wishes, settings, reminders, permission])
+  }, [wishes, settings, reminders, syncKey])
+
+  // ---------- core actions with feedback ----------
+  const saveWish = (next: WishForm, reminder: Reminder | null) => {
+    const editing = form.editing ? byId(form.editing.id) ?? form.editing : null
+    const wish = wishFromForm(next, editing)
+    if (!wish || !list.upsertWish(wish)) return
+    const nextReminders = { ...remindersRef.current }
+    if (reminder) nextReminders[wish.id] = reminder; else delete nextReminders[wish.id]
+    persistReminders(nextReminders)
+    setForm(current => ({ ...current, open: false }))
+    feel('success')
+    if (editing) { announce('Saved.'); return }
+    // Show it where it landed: wanted, in its collection, at the top.
+    setShowPurchased(false); setQuery('')
+    if (list.activeCategory !== 'Everything' && list.activeCategory !== wish.category) setActiveCategory(wish.category)
+    flash(setFresh, wish.id, 1800); scrollToWish(wish.id)
+    const askNow = !settings.notifications && permission === 'prompt' && !localStorage.getItem(ASKED_KEY)
+    if (reminder && !settings.notifications) announce('Turn on notifications so the reminder can reach you.', 'plain', { label: 'Turn on', run: () => void enableNotifications(true) })
+    else if (askNow) { localStorage.setItem(ASKED_KEY, '1'); announce('On the list. Want a nudge now and then to put money aside?', 'joy', { label: 'Yes', run: () => void enableNotifications(true) }) }
+    else announce('On the list.', 'joy')
+  }
+
+  const toggleGot = useCallback((wish: Wish) => {
+    const current = byId(wish.id) ?? wish
+    list.setPurchased(current.id, !current.purchased)
+    if (!current.purchased) {
+      feel('celebrate'); flash(setJustGot, current.id, 2400)
+      announce(`Stamped: ${current.title}. Enjoy it.`, 'joy', { label: 'Undo', run: () => list.setPurchased(current.id, false) })
+    } else { feel('tap'); announce('Moved back to wanted.') }
+  }, [byId, list, announce])
+
+  const addSavings = useCallback((wish: Wish, amount: number, fromOutside = false) => {
+    const result = list.addSavings(wish.id, amount)
+    if (!result) return
+    setSavingsId(null)
+    const current = byId(wish.id) ?? wish
+    const undo = { label: 'Undo', run: () => list.undoDeposit(wish.id, result.deposit) }
+    if (result.funded) {
+      feel('celebrate')
+      announce(`${current.title} is fully saved for. Stamp it when it’s yours.`, 'joy', undo)
+      if (fromOutside && isNative) void notifyNow(`${current.title} is fully saved`, `${money(result.after)} put aside. Ready whenever you are.`, { kind: 'granted', wishId: wish.id })
+      return
+    }
+    feel('success')
+    const price = current.price
+    const crossed = price ? [25, 50, 75].find(mark => result.before / price * 100 < mark && result.after / price * 100 >= mark) : undefined
+    announce(crossed ? `${crossed}% of the way to ${current.title}.` : `${money(amount)} put aside for ${current.title}.`, crossed ? 'joy' : 'plain', undo)
+  }, [list, byId, announce])
+
+  const removeWish = (wish: Wish) => {
+    const restoreWish = list.removeWish(wish)
+    const reminder = remindersRef.current[wish.id]
+    if (reminder) { const next = { ...remindersRef.current }; delete next[wish.id]; persistReminders(next) }
+    setConfirmId(null); setForm(current => ({ ...current, open: false })); setDetailId(null)
+    feel('warning')
+    announce(`Deleted ${wish.title}.`, 'plain', restoreWish ? { label: 'Undo', run: () => { restoreWish(); if (reminder) persistReminders({ ...remindersRef.current, [wish.id]: reminder }) } } : undefined)
+  }
+
+  const shareWish = useCallback(async (wish: Wish) => {
+    const text = wish.purchased ? `Got it: ${wish.title}.` : wish.price ? `Saving for ${wish.title}. ${Math.round(progressOf(wish))}% there.` : `On my wishlist: ${wish.title}.`
+    const outcome = await shareText(wish.title, wish.note ? `${text}\n“${wish.note}”` : text, wish.url || undefined)
+    if (outcome === 'copied') announce('Copied, ready to paste.')
+  }, [announce])
 
   // ---------- widgets + launcher shortcuts ----------
   useEffect(() => {
     if (!isNative) return
     const timer = window.setTimeout(() => {
-      const colors = new Map(categories.map(category => [category.name, category.color]))
       const top = spotlightOrder(wishes)
-      const payload: WidgetPayload = {
-        name: settings.name, totals, updatedAt: Date.now(),
-        wishes: top.slice(0, 12).map(wish => ({ id: wish.id, title: wish.title, category: wish.category, color: colors.get(wish.category) ?? '#c9694e', kind: wish.kind, price: wish.price, saved: wish.saved, priority: wish.priority, image: wish.image, note: wish.note })),
+      const payload: WidgetPayload & { currency: string; quick: number } = {
+        name: settings.name, totals, updatedAt: Date.now(), currency, quick: quickSave(),
+        wishes: top.slice(0, 15).map(wish => ({ id: wish.id, title: wish.title, category: wish.category, color: colors.get(wish.category) ?? '#c9694e', kind: wish.kind, price: wish.price, saved: wish.saved, priority: wish.priority, image: wish.image, note: wish.note })),
       }
       void WishBridge.updateWidgets({ data: JSON.stringify(payload) }).catch(error => console.warn('widgets', error))
       void WishBridge.setShortcuts({ shortcuts: top.slice(0, 2).map(wish => ({ id: wish.id, title: wish.title.slice(0, 24), subtitle: wish.price ? `${Math.round(progressOf(wish))}% saved` : wish.category })) }).catch(() => undefined)
-    }, 500)
+    }, 400)
     return () => window.clearTimeout(timer)
-  }, [wishes, categories, settings.name, totals])
+  }, [wishes, colors, settings.name, totals, currency])
 
-  // App badge on installed web apps: wishes that are fully saved but not yet marked as yours.
+  // Installed web app badge: wishes that are fully saved but not yet stamped.
   useEffect(() => {
-    const ready = wishes.filter(wish => !wish.purchased && wish.price !== null && wish.saved >= wish.price).length
+    if (isNative) return
     const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
-    if (!isNative) void (ready ? nav.setAppBadge?.(ready) : nav.clearAppBadge?.())?.catch?.(() => undefined)
-  }, [wishes])
+    void (totals.ready ? nav.setAppBadge?.(totals.ready) : nav.clearAppBadge?.())?.catch?.(() => undefined)
+  }, [totals.ready])
 
-  // ---------- the outside world: deep links, widgets, shortcuts, shares, notification actions ----------
-  const latest = useRef({ wishes, byId, addSavings, toggleMine, openNewWish, shareWish, reminders, persistReminders, announce, list })
-  latest.current = { wishes, byId, addSavings, toggleMine, openNewWish, shareWish, reminders, persistReminders, announce, list }
+  // ---------- the outside world: links, widgets, shortcuts, shares, notification buttons ----------
+  const latest = useRef({ byId, addSavings, toggleGot, openNewWish, shareWish, persistReminders, announce, list })
+  latest.current = { byId, addSavings, toggleGot, openNewWish, shareWish, persistReminders, announce, list }
+  const showWish = (id: string) => {
+    const wish = latest.current.byId(id)
+    if (!wish) { latest.current.announce('That wish is no longer on your list.'); return null }
+    latest.current.list.setShowPurchased(wish.purchased)
+    return wish
+  }
 
   const handleIntent = useCallback(async (intent: AppIntent) => {
     const now = latest.current
-    const wish = 'id' in intent ? now.byId(intent.id) : null
-    if (intent.type === 'open-wish') { if (wish) { setDetailId(wish.id); document.getElementById(`wish-${wish.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }
-    else if (intent.type === 'savings') { if (wish) setSavingsId(wish.id) }
+    closeAll()
+    if (intent.type === 'open-wish') { const wish = showWish(intent.id); if (wish) { setDetailId(wish.id); scrollToWish(wish.id) } }
+    else if (intent.type === 'savings') { const wish = showWish(intent.id); if (wish) setSavingsId(wish.id) }
     else if (intent.type === 'new') now.openNewWish(intent.share ? shareToForm(intent.share) : undefined)
-    else if (intent.type === 'mine') { now.list.setShowPurchased(true); now.list.setActiveCategory('Everything') }
-    else if (intent.type === 'search') { setSearchOpen(true); window.setTimeout(() => searchInput.current?.focus(), 80) }
+    else if (intent.type === 'mine') { now.list.setShowPurchased(true); now.list.setActiveCategory('Everything'); document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' }) }
+    else if (intent.type === 'search') openSearch()
     else if (intent.type === 'import') {
       try {
         const data = await readTransferPayload(intent.payload)
-        const fresh = data.wishes.filter(item => !now.byId(item.id))
-        if (!fresh.length) { now.announce('You already have everything in that link.'); return }
-        now.list.replaceAll([...fresh, ...now.wishes], [...now.list.categories, ...data.categories.filter(category => !now.list.categories.some(mine => mine.name === category.name))])
-        celebrate(); now.announce(`Brought over ${fresh.length} ${fresh.length === 1 ? 'wish' : 'wishes'}.`, 'joy')
+        const added = now.list.mergeIn(data.wishes, data.categories)
+        now.announce(added ? `Brought over ${added} ${added === 1 ? 'wish' : 'wishes'}.` : 'You already have everything in that link.', added ? 'joy' : 'plain')
       } catch { now.announce('That transfer link could not be read.', 'warn') }
     }
-  }, [])
-  useEffect(() => { let cleanup = () => {}; void listenForIntents(intent => void handleIntent(intent)).then(fn => { cleanup = fn }); return () => cleanup() }, [handleIntent])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let cleanup = () => {}; let gone = false; void listenForIntents(intent => void handleIntent(intent)).then(fn => { if (gone) fn(); else cleanup = fn }); return () => { gone = true; cleanup() } }, [handleIntent])
 
   useEffect(() => onNotificationAction((action: NotificationAction) => {
     const now = latest.current
     const wish = action.wishId ? now.byId(action.wishId) : null
     const amount = Number((action.inputValue ?? '').replace(/[^0-9.]/g, ''))
     switch (action.actionId) {
-      case 'save-25': if (wish) now.addSavings(wish, 25); break
-      case 'save-custom': if (wish && amount > 0) now.addSavings(wish, amount); else if (wish) setSavingsId(wish.id); break
-      case 'snooze': if (wish && now.reminders[wish.id]) {
-        now.persistReminders({ ...now.reminders, [wish.id]: { ...now.reminders[wish.id], snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() } as Reminder })
-        now.announce(`We’ll remind you about ${wish.title} tomorrow.`)
-      } break
-      case 'mark-mine': if (wish && !wish.purchased) now.toggleMine(wish); break
+      case 'save-quick': if (wish) now.addSavings(wish, quickSave(), true); break
+      case 'save-25': if (wish) now.addSavings(wish, 25, true); break // buttons on notifications from version 2.0
+      case 'save-custom': if (wish && amount > 0) now.addSavings(wish, amount, true); else if (wish) setSavingsId(wish.id); break
+      case 'snooze': {
+        const reminder = wish ? remindersRef.current[wish.id] : undefined
+        if (wish && reminder) { now.persistReminders({ ...remindersRef.current, [wish.id]: { ...reminder, snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() } }); now.announce(`We’ll remind you about ${wish.title} tomorrow.`) }
+        break
+      }
+      case 'mark-mine': if (wish && !wish.purchased) now.toggleGot(wish); break
       case 'share': if (wish) void now.shareWish(wish); break
       case 'add': now.openNewWish(); break
-      case 'open': document.getElementById('shelf')?.scrollIntoView({ behavior: 'smooth' }); break
-      default: if (wish) setDetailId(wish.id); else document.getElementById('shelf')?.scrollIntoView({ behavior: 'smooth' })
+      case 'open': document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' }); break
+      default: if (wish) { now.list.setShowPurchased(wish.purchased); setDetailId(wish.id) }
     }
   }), [])
 
-  // ---------- Android back button closes the top-most layer ----------
+  // ---------- Android back closes the top-most layer, then search, then the "got" view ----------
+  const closeAll = () => { setConfirmId(null); setSavingsId(null); setForm(current => ({ ...current, open: false })); setCollection(current => ({ ...current, open: false })); setDetailId(null); setSettingsOpen(false) }
   const layers = useRef<(() => boolean)[]>([])
   layers.current = [
     () => confirmId ? (setConfirmId(null), true) : false,
     () => savingsId ? (setSavingsId(null), true) : false,
-    () => formOpen ? (setFormOpen(false), true) : false,
-    () => collectionOpen ? (setCollectionOpen(false), true) : false,
+    () => collection.open ? (setCollection(current => ({ ...current, open: false })), true) : false,
+    () => form.open ? (setForm(current => ({ ...current, open: false })), true) : false,
     () => detailId ? (setDetailId(null), true) : false,
-    () => connectOpen ? (setConnectOpen(false), true) : false,
-    () => searchOpen || query ? (setSearchOpen(false), setQuery(''), true) : false,
-    () => showPurchased ? (setShowPurchased(false), true) : false,
+    () => settingsOpen ? (setSettingsOpen(false), true) : false,
+    () => searchOpen || list.query ? (closeSearch(), true) : false,
+    () => list.showPurchased ? (setShowPurchased(false), true) : false,
+    () => list.activeCategory !== 'Everything' ? (setActiveCategory('Everything'), true) : false,
   ]
   useEffect(() => {
     if (!isNative) return
-    const handle = CapApp.addListener('backButton', () => { if (!layers.current.some(close => close())) void CapApp.minimizeApp() })
-    const resume = CapApp.addListener('resume', () => void permissionState().then(setPermission))
-    return () => { void handle.then(h => h.remove()); void resume.then(h => h.remove()) }
-  }, [])
+    const back = CapApp.addListener('backButton', () => { if (!layers.current.some(close => close())) void CapApp.minimizeApp() })
+    const resume = CapApp.addListener('resume', () => void refreshPermission())
+    return () => { void back.then(handle => handle.remove()); void resume.then(handle => handle.remove()) }
+  }, [refreshPermission])
+
+  // ---------- search ----------
+  function openSearch() {
+    setSearchOpen(true)
+    window.setTimeout(() => { document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); searchRef.current?.focus({ preventScroll: true }) }, 60)
+  }
+  function closeSearch() { setSearchOpen(false); setQuery('') }
 
   // ---------- keyboard: "/" to search, "n" for a new wish ----------
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      const editingText = target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')
-      if (editingText || event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.key === '/') { event.preventDefault(); setSearchOpen(true); window.setTimeout(() => searchInput.current?.focus(), 30) }
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '') || event.metaKey || event.ctrlKey || event.altKey) return
+      if (document.querySelector('.sheet')) return
+      if (event.key === '/') { event.preventDefault(); openSearch() }
       if (event.key === 'n') { event.preventDefault(); openNewWish() }
     }
     window.addEventListener('keydown', shortcut)
@@ -252,103 +300,103 @@ export default function App() {
   const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches)
   useEffect(() => {
     const onPrompt = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPrompt) }
-    const onInstalled = () => { setInstalled(true); setInstallPrompt(null); announce('Installed. Find The Wishlist on your home screen.', 'joy') }
+    const onInstalled = () => { setInstalled(true); setInstallPrompt(null); announce('Installed. Find it on your home screen.', 'joy') }
     window.addEventListener('beforeinstallprompt', onPrompt); window.addEventListener('appinstalled', onInstalled)
     return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled) }
   }, [announce])
 
-  // ---------- scroll chrome ----------
-  const { scrollYProgress, scrollY } = useScroll()
-  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 })
+  // ---------- chrome ----------
   const [scrolled, setScrolled] = useState(false)
-  useEffect(() => scrollY.on('change', value => setScrolled(value > 40)), [scrollY])
-  const spotlight = useRef<HTMLDivElement>(null)
+  const [atTop, setAtTop] = useState(true)
   useEffect(() => {
-    if (!window.matchMedia('(pointer: fine)').matches) return
-    const move = (event: PointerEvent) => { spotlight.current?.style.setProperty('--x', `${event.clientX}px`); spotlight.current?.style.setProperty('--y', `${event.clientY}px`) }
-    window.addEventListener('pointermove', move, { passive: true })
-    return () => window.removeEventListener('pointermove', move)
+    let frame = 0
+    const on = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { setScrolled(window.scrollY > 8); setAtTop(window.scrollY < 150) }) }
+    window.addEventListener('scroll', on, { passive: true })
+    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(frame) }
   }, [])
 
-  const goWishes = () => { setShowPurchased(false); setActiveCategory('Everything'); window.scrollTo({ top: 0, behavior: 'smooth' }); feel('soft') }
-  const goMine = () => { setShowPurchased(true); setActiveCategory('Everything'); document.getElementById('shelf')?.scrollIntoView({ behavior: 'smooth' }); feel('soft') }
-  const heroWishes = useMemo(() => spotlightOrder(wishes).concat(wishes.filter(wish => wish.purchased)), [wishes])
+  const goWanted = () => { setShowPurchased(false); feel('soft'); document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' }) }
+  const goGot = () => { setShowPurchased(true); feel('soft'); document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' }) }
+  const goTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); feel('soft') }
+
+  const featured = spotlightOrder(wishes)[0] ?? null
   const detailWish = byId(detailId)
+  const editingCollectionCount = collection.editing ? wishes.filter(wish => wish.category === collection.editing!.name).length : 0
+  const searching = searchOpen || !!list.query
 
   return <MotionConfig reducedMotion="user">
+    <div className="grain" aria-hidden="true" />
     <div className="app">
-      <Sky theme={theme} />
-      <div ref={spotlight} className="spotlight" aria-hidden="true" />
-      <motion.div className="scroll-progress" style={{ scaleX: progress }} aria-hidden="true" />
-
-      <header className={`header ${scrolled ? 'header-scrolled' : ''}`}>
-        <a className="brand" href="#top" onClick={event => { event.preventDefault(); goWishes() }} aria-label="The Wishlist home">
-          <span className="brand-mark"><Sparkles size={18} /></span><span className="brand-word">wishlist<span>.</span></span>
-        </a>
-        <LayoutGroup id="tabs">
-          <nav className="tabs" aria-label="Wish book sections">
-            {[{ key: 'wishes', label: 'My wishes', count: totals.open, on: !showPurchased, go: goWishes }, { key: 'mine', label: 'Already mine', count: totals.granted, on: showPurchased, go: goMine }].map(tab =>
-              <button key={tab.key} className={`tab ${tab.on ? 'tab-on' : ''}`} onClick={tab.go}>{tab.on && <motion.span layoutId="tab-pill" className="tab-pill" transition={spring} />}<span>{tab.label}</span><b>{tab.count}</b></button>)}
-          </nav>
-        </LayoutGroup>
-        <label className={`search ${searchOpen || query ? 'search-open' : ''}`}>
-          <Search size={18} /><input ref={searchInput} aria-label="Search wishes" placeholder="Search your list" value={query} onChange={event => setQuery(event.target.value)} onFocus={() => setSearchOpen(true)} onBlur={() => !query && setSearchOpen(false)} />
-          {query ? <button className="search-clear" onClick={() => setQuery('')} aria-label="Clear search"><X size={15} /></button> : <kbd>/</kbd>}
-        </label>
-        <button className="icon-button header-connect" onClick={() => setConnectOpen(true)} aria-label="Notifications, widgets and settings">
-          <Bell size={19} />{!settings.notifications && <span className="ping" />}
-        </button>
-        <Magnetic className="header-new"><button className="button-glow button-small" onClick={() => openNewWish()}><Plus size={18} /> New wish</button></Magnetic>
+      <header className={`topbar ${scrolled ? 'scrolled' : ''} ${atTop && !searchOpen && !list.query ? 'at-top' : ''}`}>
+        <div className="topbar-inner">
+          <a className="wordmark" href="#top" onClick={event => { event.preventDefault(); goTop() }} aria-label="The Wishlist, back to top">
+            <span className="wordmark-the">the</span><span className="wordmark-main">wishlist</span><span className="wordmark-dot" />
+          </a>
+          <button className="icon-btn" onClick={openSearch} aria-label="Search"><Search size={20} /></button>
+          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings, notifications and widgets"><Settings2 size={20} />{!settings.notifications && permission !== 'unsupported' && <span className="dot-badge" />}</button>
+          <button className="btn btn-ink btn-small desk-only" onClick={() => openNewWish()}><Plus size={16} /> New wish</button>
+        </div>
       </header>
 
       <main id="top" className="page">
-        <Hero name={settings.name} showPurchased={showPurchased} wishes={heroWishes} onNew={() => openNewWish()} onWish={openWish} grantedCount={totals.granted} onShowMine={goMine} />
-        <Overview totals={totals} />
-        <Ribbon wishes={spotlightOrder(wishes)} />
-        <Collections list={list} onNewCollection={() => setCollectionOpen(true)} />
-        <Shelf list={list} reminders={reminders} highlight={highlight} onNew={() => openNewWish()} onOpen={openWish} onToggle={toggleMine} onSave={wish => setSavingsId(wish.id)} />
-        <footer className="footer">
-          <div className="footer-big">Make a <em className="accent-text">wish.</em></div>
-          <div className="footer-row">
-            <span>Keep a little room for what comes next. <Heart size={14} fill="currentColor" /></span>
-            <button className="text-link" onClick={() => setConnectOpen(true)}>{isNative ? 'Widgets & reminders' : 'Get the app'}</button>
-          </div>
+        <Masthead name={settings.name} totals={totals} total={wishes.length} compact={searching} />
+        {!searching && !list.showPurchased && <Feature wish={featured} color={featured ? colors.get(featured.category) : undefined} number={featured ? numbers.get(featured.id) : undefined} onOpen={openWish} onSave={openSavings} onNew={() => openNewWish()} />}
+        <Catalogue list={list} currency={currency} numbers={numbers} colors={colors} fresh={fresh} justGot={justGot} searchOpen={searchOpen} searchRef={searchRef} onCloseSearch={closeSearch}
+          onOpen={openWish} onSave={openSavings} onNew={() => openNewWish()}
+          onNewCollection={() => setCollection({ open: true, editing: null })}
+          onEditCollection={name => setCollection({ open: true, editing: categories.find(category => category.name === name) ?? null })} />
+        <footer className="colophon">
+          <div className="colophon-big">Keep wishing<em>,</em><br />keep saving<em>.</em></div>
+          <div className="colophon-row"><span className="label">Kept on this device · {wishes.length} {wishes.length === 1 ? 'entry' : 'entries'}</span><button className="text-btn" onClick={() => setSettingsOpen(true)}>{isNative ? 'Widgets & reminders' : 'Get the app'}</button></div>
         </footer>
       </main>
 
-      <nav className="dock" aria-label="Quick actions">
-        <button className={!showPurchased ? 'on' : ''} onClick={goWishes}><Home size={20} /><span>Wishes</span></button>
-        <button className={showPurchased ? 'on' : ''} onClick={goMine}><Heart size={20} /><span>Mine</span></button>
-        <button className="dock-add" onClick={() => openNewWish()} aria-label="New wish"><Plus size={26} /></button>
-        <button onClick={() => { setSearchOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); window.setTimeout(() => searchInput.current?.focus(), 300) }}><Search size={20} /><span>Search</span></button>
-        <button onClick={() => setConnectOpen(true)}><Settings2 size={20} /><span>You</span></button>
+      <nav className="dock" aria-label="Main">
+        <button className={!list.showPurchased && !searching ? 'on' : ''} onClick={() => { closeSearch(); goWanted() }}><LayoutGrid size={21} /><span>Wanted</span></button>
+        <button className={list.showPurchased && !searching ? 'on' : ''} onClick={() => { closeSearch(); goGot() }}><Heart size={21} /><span>Got</span></button>
+        <button className="dock-add" onClick={() => openNewWish()} aria-label="New wish"><Plus size={28} /></button>
+        <button className={searching ? 'on' : ''} onClick={openSearch}><Search size={21} /><span>Search</span></button>
+        <button onClick={() => setSettingsOpen(true)}><Settings2 size={21} /><span>Settings</span></button>
       </nav>
 
-      <AnimatePresence>{streak > 0 && <motion.span key={streak} className="wish-streak" aria-hidden="true" initial={{ x: '-20vw', y: '10vh', opacity: 0 }} animate={{ x: '120vw', y: '-30vh', opacity: [0, 1, 1, 0] }} transition={{ duration: 1.4, ease: 'easeIn' }} onAnimationComplete={() => setStreak(0)}>✦</motion.span>}</AnimatePresence>
-
-      <WishDetailSheet wish={detailWish} category={categories.find(category => category.name === detailWish?.category)} reminder={detailWish ? reminders[detailWish.id] ?? null : null}
-        onClose={() => setDetailId(null)} onEdit={openEdit} onSave={wish => setSavingsId(wish.id)} onToggle={toggleMine} onShare={wish => void shareWish(wish)} onRemove={wish => setConfirmId(wish.id)} />
-      <WishFormSheet open={formOpen} editing={editing} form={form} setForm={setForm} categories={categories} reminder={formReminder} setReminder={setFormReminder}
-        onSubmit={saveWish} onClose={() => setFormOpen(false)} onRemove={wish => setConfirmId(wish.id)} onNotice={message => announce(message, 'warn')} />
-      <SavingsSheet wish={byId(savingsId)} onClose={() => setSavingsId(null)} onAdd={addSavings} />
-      <CollectionSheet open={collectionOpen} onClose={() => setCollectionOpen(false)} onCreate={name => { const created = list.addCategory(name); if (created) { setCollectionOpen(false); feel('success'); announce(`“${created}” is ready for wishes.`, 'joy') } return !!created }} />
+      <WishDetailSheet wish={detailWish} color={detailWish ? colors.get(detailWish.category) : undefined} number={detailWish ? numbers.get(detailWish.id) : undefined}
+        reminder={detailWish ? reminders[detailWish.id] ?? null : null} deposits={detailWish ? ledger[detailWish.id] ?? [] : []} justGot={justGot === detailWish?.id}
+        onClose={() => setDetailId(null)} onEdit={openEdit} onSave={openSavings} onToggle={toggleGot} onShare={wish => void shareWish(wish)} onDelete={wish => setConfirmId(wish.id)}
+        onUndoDeposit={(wish: Wish, deposit: Deposit) => { list.undoDeposit(wish.id, deposit); announce(`Took back ${money(deposit.amount)}.`) }} />
+      <WishFormSheet open={form.open} editing={form.editing} initial={form.initial} categories={categories} reminder={form.reminder}
+        onSubmit={saveWish} onClose={() => setForm(current => ({ ...current, open: false }))} onDelete={wish => setConfirmId(wish.id)} onNotice={message => announce(message, 'warn')}
+        onCreateCollection={name => { const created = list.addCategory(name); if (created) setActiveCategory('Everything'); return created }} />
+      <SavingsSheet wish={byId(savingsId)} onClose={() => setSavingsId(null)} onAdd={(wish, amount) => addSavings(wish, amount)} />
+      <CollectionSheet open={collection.open} editing={collection.editing} categories={categories} count={editingCollectionCount}
+        onClose={() => setCollection(current => ({ ...current, open: false }))}
+        onCreate={name => { const created = list.addCategory(name); if (created) { setCollection({ open: false, editing: null }); feel('success'); announce(`${created} is ready for wishes.`, 'joy') } return !!created }}
+        onRename={(from, to, color) => { const ok = list.renameCategory(from, to, color); if (ok) { setCollection({ open: false, editing: null }); announce('Collection saved.') } return ok }}
+        onRemove={(name, moveTo) => { if (list.removeCategory(name, moveTo)) { setCollection({ open: false, editing: null }); feel('warning'); announce(`Deleted ${name}.`) } }} />
       <ConfirmSheet wish={byId(confirmId)} onClose={() => setConfirmId(null)} onConfirm={removeWish} />
-      <ConnectSheet open={connectOpen} onClose={() => setConnectOpen(false)} settings={settings} update={update} permission={permission} native={isNative}
-        canInstall={!!installPrompt} installed={installed}
+      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} update={update} permission={permission} native={isNative}
+        canInstall={!!installPrompt} installed={installed} exactAllowed={exactAllowed}
         onNotifications={on => void enableNotifications(on)}
-        onTest={() => { const top = spotlightOrder(wishes)[0]; void notifyNow(top ? `✦ ${top.title}` : 'The Wishlist', top?.price ? `${money(top.saved)} of ${money(top.price)} saved. This is how your reminders will look.` : 'This is how your reminders will look.', { kind: 'reminder', wishId: top?.id }) }}
+        onTest={() => { const top = spotlightOrder(wishes).find(wish => wish.price) ?? spotlightOrder(wishes)[0]; void notifyNow(top ? top.title : 'The Wishlist', top?.price ? `${money(top.saved)} of ${money(top.price)} put aside. This is how reminders look.` : 'This is how reminders look.', { kind: 'reminder', wishId: top?.id }).then(() => announce('Sent. Check your notifications.')).catch(() => announce('Could not send a test notification.', 'warn')) }}
         onExactAlarms={() => void openExactAlarmSettings()} onSystemSettings={() => void WishBridge.openNotificationSettings()}
-        onPinWidget={async (kind: WidgetKind) => { const { supported } = await WishBridge.requestPinWidget({ kind }); if (!supported) announce('Long-press your home screen, tap Widgets, and find The Wishlist.') }}
+        onPinWidget={async (kind: WidgetKind) => { const { supported } = await WishBridge.requestPinWidget({ kind }).catch(() => ({ supported: false })); if (!supported) announce('Long-press your home screen, tap Widgets and find The Wishlist.') }}
         onInstall={async () => { if (!installPrompt) return; await installPrompt.prompt(); setInstallPrompt(null) }}
-        onExport={() => void exportBackup(wishes, categories).then(() => announce('Backup ready.'))}
-        onImport={async file => { try { const backup = parseBackup(await file.text()); list.replaceAll(backup.wishes, backup.categories); celebrate(); announce(`Restored ${backup.wishes.length} wishes.`, 'joy') } catch (error) { announce(error instanceof Error ? error.message : 'Could not read that file.', 'warn') } }}
+        onExport={() => void exportBackup(wishes, categories, ledger, reminders).then(() => announce('Backup ready.')).catch(() => announce('The backup could not be saved.', 'warn'))}
+        onImport={async file => {
+          try {
+            const backup = parseBackup(await file.text())
+            list.replaceAll(backup.wishes, backup.categories, backup.ledger ?? {})
+            if (backup.reminders) persistReminders(backup.reminders)
+            setSettingsOpen(false); feel('success'); announce(`Restored ${backup.wishes.length} ${backup.wishes.length === 1 ? 'wish' : 'wishes'}.`, 'joy')
+          } catch (error) { announce(error instanceof Error ? error.message : 'Could not read that file.', 'warn') }
+        }}
         onTransfer={async () => {
           const link = await makeTransferLink(isNative ? SITE_URL : location.href, wishes, categories)
           if (isNative) { await shareText('My wishlist', 'Open my wishlist on the web', link); return }
-          try { await navigator.clipboard.writeText(link); announce('Transfer link copied. Open it on another device.', 'joy') } catch { void shareText('My wishlist', 'Open my wishlist', link) }
+          try { await navigator.clipboard.writeText(link); announce('Link copied. Open it on the other device.', 'joy') } catch { void shareText('My wishlist', 'Open my wishlist', link) }
         }} />
-      <Onboarding open={!settings.onboarded} native={isNative} onDone={(name, notify) => { update({ onboarded: true, name: name.trim() }); celebrate({ amount: 70 }); if (notify) void enableNotifications(true) }} />
+      <AnimatePresence>{!settings.onboarded && <Welcome key="welcome" open onDone={(name, chosen) => { update({ onboarded: true, name: name.trim(), currency: chosen }); feel('success') }} />}</AnimatePresence>
       <Toasts toasts={toasts} dismiss={dismissToast} />
     </div>
   </MotionConfig>
 }
+

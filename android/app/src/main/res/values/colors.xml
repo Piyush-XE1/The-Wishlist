@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wl_paper">#FFF1ECE2</color>
+    <color name="wl_card">#FFFBF8F2</color>
+    <color name="wl_ink">#FF1A1815</color>
+    <color name="wl_ink2">#FF6B6458</color>
+    <color name="wl_red">#FFE0401B</color>
+    <color name="wl_on_red">#FFFFF8F0</color>
+    <color name="wl_rule">#331A1815</color>
+    <color name="wl_mark">#FFF2D04A</color>
+</resources>

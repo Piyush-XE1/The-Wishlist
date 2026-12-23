@@ -1,12 +1,17 @@
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import type { Category, Wish } from '../core/model'
+import type { Ledger } from '../core/useWishlist'
+import type { StoredReminder } from '../core/settings'
 import { isNative } from './bridge'
 
-export type Backup = { app: 'the-wishlist'; version: 1; exportedAt: string; wishes: Wish[]; categories: Category[] }
+export type Backup = {
+  app: 'the-wishlist'; version: 1 | 2; exportedAt: string; wishes: Wish[]; categories: Category[]
+  ledger?: Ledger; reminders?: Record<string, StoredReminder>
+}
 
-export async function exportBackup(wishes: Wish[], categories: Category[]) {
-  const backup: Backup = { app: 'the-wishlist', version: 1, exportedAt: new Date().toISOString(), wishes, categories }
+export async function exportBackup(wishes: Wish[], categories: Category[], ledger: Ledger, reminders: Record<string, StoredReminder>) {
+  const backup: Backup = { app: 'the-wishlist', version: 2, exportedAt: new Date().toISOString(), wishes, categories, ledger, reminders }
   const json = JSON.stringify(backup, null, 2)
   const name = `wishlist-${new Date().toISOString().slice(0, 10)}.json`
   if (isNative) {
@@ -20,13 +25,20 @@ export async function exportBackup(wishes: Wish[], categories: Category[]) {
 }
 
 export function parseBackup(text: string): Backup {
-  const data = JSON.parse(text) as Partial<Backup>
+  let data: Partial<Backup>
+  try { data = JSON.parse(text) as Partial<Backup> } catch { throw new Error('This file is not a wishlist backup.') }
   if (data.app !== 'the-wishlist' || !Array.isArray(data.wishes) || !Array.isArray(data.categories)) throw new Error('This file is not a wishlist backup.')
   return data as Backup
 }
 
 // ----- Transfer links: the whole list (minus uploaded photos) packed into a URL fragment -----
-const toBase64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+function toBinary(bytes: Uint8Array) {
+  // Chunked: spreading a large array into fromCharCode overflows the call stack.
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return out
+}
+const toBase64Url = (bytes: Uint8Array) => btoa(toBinary(bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const fromBase64Url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
 
 async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
@@ -44,7 +56,8 @@ export async function makeTransferLink(base: string, wishes: Wish[], categories:
 export async function readTransferPayload(payload: string): Promise<{ wishes: Wish[]; categories: Category[] }> {
   const bytes = fromBase64Url(payload.slice(1))
   const raw = payload[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes
-  const data = JSON.parse(new TextDecoder().decode(raw)) as { w: Wish[]; c: Category[] }
+  let data: { w: Wish[]; c: Category[] }
+  try { data = JSON.parse(new TextDecoder().decode(raw)) } catch { throw new Error('That link did not contain a wishlist.') }
   if (!Array.isArray(data.w) || !Array.isArray(data.c)) throw new Error('That link did not contain a wishlist.')
   return { wishes: data.w, categories: data.c }
 }

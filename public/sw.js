@@ -1,6 +1,6 @@
 /* The Wishlist service worker: offline app shell, image cache, notification actions and
    reminders delivered by periodic background sync while the installed app is closed. */
-const VERSION = 'wishlist-v2'
+const VERSION = 'wishlist-v3'
 const SHELL = `${VERSION}-shell`
 const IMAGES = `${VERSION}-images`
 const STATE = `${VERSION}-state`
@@ -45,17 +45,24 @@ self.addEventListener('message', event => {
   if (event.data?.type === 'schedule') event.waitUntil(readState().then(state => writeState({ ...state, items: event.data.items })))
 })
 
-const REPEAT_MS = { day: 864e5, week: 6048e5 }
+function step(at, repeat) {
+  const date = new Date(at)
+  if (repeat === 'day') date.setDate(date.getDate() + 1)
+  else if (repeat === 'week') date.setDate(date.getDate() + 7)
+  else if (repeat === 'month') date.setMonth(date.getMonth() + 1)
+  else return Infinity
+  return date.getTime()
+}
 async function deliverDue() {
   const state = await readState()
   const now = Date.now()
   for (const item of state.items) {
     let at = item.at
-    while (item.repeat && REPEAT_MS[item.repeat] && at + REPEAT_MS[item.repeat] <= now) at += REPEAT_MS[item.repeat]
+    while (item.repeat && item.repeat !== 'none' && step(at, item.repeat) <= now) at = step(at, item.repeat)
     const key = `${item.id}:${at}`
     if (at > now || state.shown[key] || now - at > 3 * 864e5) continue
     state.shown[key] = now
-    await self.registration.showNotification(item.title, { body: item.body, icon: './icons/icon-192.png', badge: './icons/badge-96.png', tag: `wish-${item.id}`, data: item.extra, actions: item.actions === 'WISH_REMINDER' ? [{ action: 'save-25', title: 'Add $25' }, { action: 'snooze', title: 'Tomorrow' }] : [{ action: 'open', title: 'Open my list' }] })
+    await self.registration.showNotification(item.title, { body: item.body, icon: './icons/icon-192.png', badge: './icons/badge-96.png', tag: `wish-${item.id}`, data: item.extra, actions: item.actions === 'WISH_REMINDER' ? [{ action: 'save-quick', title: item.quickLabel || 'Put some aside' }, { action: 'snooze', title: 'Tomorrow' }] : [{ action: 'open', title: 'Open my list' }] })
   }
   await writeState(state)
 }

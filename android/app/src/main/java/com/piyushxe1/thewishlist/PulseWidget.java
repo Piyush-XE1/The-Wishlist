@@ -23,11 +23,11 @@ public class PulseWidget extends AppWidgetProvider {
         double goal = totals.optDouble("goal", 0);
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_pulse);
-            views.setProgressBar(R.id.pulse_ring, 100, percent, false);
-            views.setTextViewText(R.id.pulse_percent, percent + "%");
-            views.setTextViewText(R.id.pulse_saved, WidgetStore.money(totals.optDouble("saved", 0)));
-            views.setTextViewText(R.id.pulse_goal, goal > 0 ? "of " + WidgetStore.money(goal) : "no goals set yet");
-            views.setTextViewText(R.id.pulse_counts, open + (open == 1 ? " wish" : " wishes") + (granted > 0 ? "  ·  " + granted + " came true" : ""));
+            views.setProgressBar(R.id.pulse_bar, 100, percent, false);
+            views.setTextViewText(R.id.pulse_saved, WidgetStore.money(context, totals.optDouble("saved", 0)));
+            views.setTextViewText(R.id.pulse_goal, goal > 0 ? "of " + WidgetStore.money(context, goal) + " · " + percent + "%" : "No prices set yet");
+            int ready = totals.optInt("ready", 0);
+            views.setTextViewText(R.id.pulse_counts, open + " wanted" + (ready > 0 ? " · " + ready + " ready" : "") + (granted > 0 ? " · " + granted + " got" : ""));
             views.setOnClickPendingIntent(R.id.pulse_root, WidgetStore.open(context, "thewishlist://open"));
             views.setOnClickPendingIntent(R.id.pulse_add, WidgetStore.open(context, "thewishlist://new"));
             manager.updateAppWidget(id, views);

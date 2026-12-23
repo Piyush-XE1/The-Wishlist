@@ -5,17 +5,18 @@
 
     <LinearLayout android:id="@+id/list_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/list_kicker" android:layout_width="wrap_content" android:layout_height="wrap_content" android:letterSpacing="0.14"
-                android:text="@string/widget_list_kicker" android:textAllCaps="true" android:textColor="#B3ABCC" android:textSize="9sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/list_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="serif"
-                android:text="@string/widget_list_title" android:textColor="#F6F2FF" android:textSize="20sp" />
+            <TextView android:id="@+id/list_kicker" android:layout_width="wrap_content" android:layout_height="wrap_content" android:letterSpacing="0.08"
+                android:text="@string/widget_list_kicker" android:textAllCaps="true" android:textColor="@color/wl_ink2" android:textSize="9sp" android:fontFamily="monospace" />
+            <TextView android:id="@+id/list_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-condensed" android:textStyle="bold"
+                android:letterSpacing="-0.02" android:text="@string/widget_list_title" android:textColor="@color/wl_ink" android:textSize="20sp" />
         </LinearLayout>
         <ImageView android:id="@+id/list_add" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/widget_button"
             android:contentDescription="@string/widget_add" android:padding="8dp" android:src="@drawable/ic_widget_add" />
     </LinearLayout>
+    <ImageView android:layout_width="match_parent" android:layout_height="2dp" android:layout_marginTop="8dp" android:src="@color/wl_ink" android:scaleType="fitXY" android:contentDescription="@null" />
 
     <ListView android:id="@+id/list_items" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:layout_marginTop="10dp" android:divider="@android:color/transparent" android:dividerHeight="6dp" android:scrollbars="none" />
+        android:layout_marginTop="6dp" android:divider="@android:color/transparent" android:dividerHeight="4dp" android:scrollbars="none" />
     <TextView android:id="@+id/list_empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
-        android:text="@string/widget_empty_body" android:textColor="#B3ABCC" android:textSize="13sp" android:visibility="gone" />
+        android:text="@string/widget_empty_body" android:textColor="@color/wl_ink2" android:textSize="13sp" android:visibility="gone" />
 </LinearLayout>
