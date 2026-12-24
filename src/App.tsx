@@ -20,7 +20,8 @@ import { exportBackup, makeTransferLink, parseBackup, readTransferPayload } from
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Toasts } from './ui/kit'
 import type { Toast } from './ui/kit'
-import { Feature, Masthead } from './ui/Masthead'
+import { Masthead, Strip } from './ui/Masthead'
+import { Scene } from './ui/Scene'
 import { Catalogue } from './ui/Catalogue'
 import { CollectionSheet, ConfirmSheet, SavingsSheet, WishDetailSheet, WishFormSheet } from './ui/Sheets'
 import { SettingsSheet, Welcome } from './ui/Settings'
@@ -59,7 +60,7 @@ export default function App() {
   const theme = settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : settings.theme
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#151412' : '#f1ece2')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#120806' : '#f6d199')
     if (isNative) void SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined)
   }, [theme])
   useEffect(() => setHapticsEnabled(settings.haptics), [settings.haptics])
@@ -319,34 +320,34 @@ export default function App() {
   const goGot = () => { setShowPurchased(true); feel('soft'); document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' }) }
   const goTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); feel('soft') }
 
-  const featured = spotlightOrder(wishes)[0] ?? null
+  const nextUp = useMemo(() => spotlightOrder(wishes).slice(0, 8), [wishes])
   const detailWish = byId(detailId)
   const editingCollectionCount = collection.editing ? wishes.filter(wish => wish.category === collection.editing!.name).length : 0
   const searching = searchOpen || !!list.query
 
   return <MotionConfig reducedMotion="user">
-    <div className="grain" aria-hidden="true" />
+    <Scene />
     <div className="app">
       <header className={`topbar ${scrolled ? 'scrolled' : ''} ${atTop && !searchOpen && !list.query ? 'at-top' : ''}`}>
         <div className="topbar-inner">
           <a className="wordmark" href="#top" onClick={event => { event.preventDefault(); goTop() }} aria-label="The Wishlist, back to top">
-            <span className="wordmark-the">the</span><span className="wordmark-main">wishlist</span><span className="wordmark-dot" />
+            <span className="wordmark-sun" aria-hidden="true" /><span className="wordmark-main">wishlist</span>
           </a>
           <button className="icon-btn" onClick={openSearch} aria-label="Search"><Search size={20} /></button>
           <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings, notifications and widgets"><Settings2 size={20} />{!settings.notifications && permission !== 'unsupported' && <span className="dot-badge" />}</button>
-          <button className="btn btn-ink btn-small desk-only" onClick={() => openNewWish()}><Plus size={16} /> New wish</button>
+          <button className="btn btn-sun btn-small desk-only" onClick={() => openNewWish()}><Plus size={16} /> New wish</button>
         </div>
       </header>
 
       <main id="top" className="page">
         <Masthead name={settings.name} totals={totals} total={wishes.length} compact={searching} />
-        {!searching && !list.showPurchased && <Feature wish={featured} color={featured ? colors.get(featured.category) : undefined} number={featured ? numbers.get(featured.id) : undefined} onOpen={openWish} onSave={openSavings} onNew={() => openNewWish()} />}
+        {!searching && !list.showPurchased && <Strip wishes={nextUp} colors={colors} numbers={numbers} onOpen={openWish} onSave={openSavings} onNew={() => openNewWish()} />}
         <Catalogue list={list} currency={currency} numbers={numbers} colors={colors} fresh={fresh} justGot={justGot} searchOpen={searchOpen} searchRef={searchRef} onCloseSearch={closeSearch}
           onOpen={openWish} onSave={openSavings} onNew={() => openNewWish()}
           onNewCollection={() => setCollection({ open: true, editing: null })}
           onEditCollection={name => setCollection({ open: true, editing: categories.find(category => category.name === name) ?? null })} />
         <footer className="colophon">
-          <div className="colophon-big">Keep wishing<em>,</em><br />keep saving<em>.</em></div>
+          <div className="colophon-big">Keep wishing<em>,</em><br />keep gathering light<em>.</em></div>
           <div className="colophon-row"><span className="label">Kept on this device · {wishes.length} {wishes.length === 1 ? 'entry' : 'entries'}</span><button className="text-btn" onClick={() => setSettingsOpen(true)}>{isNative ? 'Widgets & reminders' : 'Get the app'}</button></div>
         </footer>
       </main>

@@ -1,13 +1,12 @@
 import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
-import { ArrowUpRight, Plus } from 'lucide-react'
-import { isFunded, money, progressOf } from '../core/model'
+import { Plus, Sparkles } from 'lucide-react'
+import { createdTime, isFunded, money, progressOf } from '../core/model'
 import type { Totals, Wish } from '../core/model'
-import { Odometer, Photo, Ruler } from './kit'
+import { Halo, Odometer, Photo, Ruler, filmDate } from './kit'
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
 const say = (count: number) => WORDS[count] ?? String(count)
-const roman = (n: number) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] ?? String(n)
 
 function Lede({ totals }: { totals: Totals }) {
   if (!totals.open && !totals.granted) return <p className="lede">An empty page. <em>What would you love to have</em> one day?</p>
@@ -17,59 +16,72 @@ function Lede({ totals }: { totals: Totals }) {
   return <p className="lede"><em>{say(totals.open)}</em> {things}.{ready}</p>
 }
 
-/** The front page: a dateline, the title set big, the running ledger and the wish that is next up. */
+/** What the light is doing right now, the way a photographer would say it. */
+export function lightNow(hour = new Date().getHours()) {
+  if (hour < 5) return 'After dark'
+  if (hour < 8) return 'First light'
+  if (hour < 12) return 'Morning light'
+  if (hour < 16) return 'High sun'
+  if (hour < 19) return 'Golden hour'
+  if (hour < 21) return 'Blue hour'
+  return 'After dark'
+}
+
+/** The front page: the camera's date, the title catching the light, and how much light has been gathered so far. */
 export function Masthead({ name, totals, total, compact }: { name: string; totals: Totals; total: number; compact: boolean }) {
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const title = 'wishlist'
+  const whose = name ? (name.endsWith('s') ? `${name}’` : `${name}’s`) : 'the'
   return <section className="masthead" aria-label="Summary">
-    <div className="dateline label"><span>Vol. {roman(Math.min(10, Math.floor(total / 10) + 1))} · No. {String(total).padStart(3, '0')}</span><span>{today}</span></div>
+    <div className="dateline"><span className="date">{filmDate()} · FRAME {String(total).padStart(3, '0')}</span><span className="label">{lightNow()}</span></div>
     {!compact && <div className="title-block">
-      <div className="title-kicker">{name ? (name.endsWith('s') ? `${name}’` : `${name}’s`) : 'the'}</div>
-      <h1 className="title-main" aria-label={`${name ? `${name}’s` : 'The'} wishlist`}>
-        {title.split('').map((char, index) => <motion.span key={index} className="ch" aria-hidden="true" initial={{ y: '0.35em', opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.05 + index * 0.035, type: 'spring', stiffness: 380, damping: 26 }}>{char}</motion.span>)}
-        <motion.span className="ch stop" aria-hidden="true" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.45, type: 'spring', stiffness: 600, damping: 18 }}>.</motion.span>
+      <h1 className="hello" aria-label={`${name ? whose : 'The'} wishlist`}>
+        <motion.span className="title-kicker" aria-hidden="true" initial={{ opacity: 0, filter: 'blur(10px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}>{whose}</motion.span>
+        <span className="title-main" aria-hidden="true">
+          {title.split('').map((char, index) => <motion.span key={index} className="ch" initial={{ opacity: 0, filter: 'blur(12px)', y: '0.12em' }} animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }} transition={{ delay: 0.15 + index * 0.06, duration: 1.2, ease: [0.16, 1, 0.3, 1] }}>{char}</motion.span>)}
+          <motion.span className="ch stop" initial={{ opacity: 0, scale: 0.2 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.75, type: 'spring', stiffness: 420, damping: 16 }}>.</motion.span>
+        </span>
       </h1>
       <Lede totals={totals} />
     </div>}
     <div className="ledger">
-      <div className="ledger-row">
-        <div className="ledger-cell"><span className="label">Put aside</span><Odometer className="ledger-value red" value={money(totals.saved)} /></div>
-        <div className="ledger-cell"><span className="label">Of</span><Odometer className="ledger-value" value={money(totals.goal)} /></div>
-        <div className="ledger-cell"><span className="label">Wanted</span><Odometer className="ledger-value" value={String(totals.open)} /></div>
-        <div className="ledger-cell desk-cell"><span className="label">Got</span><Odometer className="ledger-value" value={String(totals.granted)} /></div>
+      <span className="label">Light gathered</span>
+      <Odometer className="hero-amount" value={money(totals.saved)} />
+      <div className="ledger-sub">
+        <span className="date">OF <Odometer value={money(totals.goal)} /> · {totals.open} {totals.open === 1 ? 'FRAME' : 'FRAMES'} WANTED · {totals.granted} GOT</span>
       </div>
-      <div className="ledger-foot"><Ruler value={totals.percent} label="Saved across every wish" /><span className="label num">{Math.round(totals.percent)}%</span></div>
+      <div className="ledger-foot"><Ruler value={totals.percent} big label="Saved across every wish" /><span className="date num">{Math.round(totals.percent)}%</span></div>
     </div>
   </section>
 }
 
-/** The wish worth looking at right now, set like a catalogue's featured item. */
-export function Feature({ wish, color, number, onOpen, onSave, onNew }: { wish: Wish | null; color?: string; number?: string; onOpen: (wish: Wish) => void; onSave: (wish: Wish) => void; onNew: () => void }) {
-  if (!wish) return <section className="feature">
-    <div className="feature-head"><span className="label">Next up</span></div>
+type StripProps = {
+  wishes: Wish[]; colors: Map<string, string>; numbers: Map<string, string>
+  onOpen: (wish: Wish) => void; onSave: (wish: Wish) => void; onNew: () => void
+}
+
+/** Next up: the wishes worth looking at now, as frames on a strip of film. */
+export function Strip({ wishes, colors, numbers, onOpen, onSave, onNew }: StripProps) {
+  if (!wishes.length) return <section className="strip-wrap">
+    <div className="section-head"><span className="label">Next up</span></div>
     <div className="empty"><h3>Start with one wish.</h3><p>A chair, a trip, an afternoon learning something. Add it and put a little aside whenever you can.</p><button className="btn btn-red" onClick={onNew}><Plus size={18} /> Add a wish</button></div>
   </section>
-  const priced = wish.price !== null
-  const funded = isFunded(wish)
-  return <section className="feature" aria-label="Next up">
-    <div className="feature-head"><span className="label">Next up · No. {number}</span><span className="label">{wish.category}</span></div>
-    <div className="feature-card">
-      <button className="feature-photo" onClick={() => onOpen(wish)} aria-label={`Open ${wish.title}`} style={{ '--c': color } as CSSProperties}>
-        <Photo wish={wish} color={color} eager />
-        {funded && <span className="ready-band">Fully saved · ready when you are</span>}
-      </button>
-      <div>
-        <h2 className="feature-title">{wish.title}</h2>
-        {wish.note && <p className="feature-note">{wish.note}</p>}
-        {priced ? <>
-          <div className="feature-money num"><span><b>{money(wish.saved)}</b> put aside</span><span>{Math.round(progressOf(wish))}% of {money(wish.price!)}</span></div>
-          <Ruler value={progressOf(wish)} big label={`${wish.title}: saved so far`} />
-        </> : <p className="card-someday" style={{ marginTop: 14 }}>No price tag. A someday kind of wish.</p>}
-        <div className="feature-actions">
-          {priced && !funded && <button className="btn btn-ink" onClick={() => onSave(wish)}><Plus size={17} /> Put money aside</button>}
-          <button className="btn" onClick={() => onOpen(wish)}>Open <ArrowUpRight size={16} /></button>
-        </div>
-      </div>
+  const first = wishes.find(wish => wish.price !== null && !isFunded(wish))
+  return <section className="strip-wrap" aria-label="Next up">
+    <div className="section-head"><span className="label">Next up</span><span className="date">{wishes.length} {wishes.length === 1 ? 'FRAME' : 'FRAMES'} ▸</span></div>
+    <div className="perf top" aria-hidden="true" />
+    <div className="strip">
+      {wishes.map((wish, index) => <motion.button key={wish.id} className="frame" onClick={() => onOpen(wish)} aria-label={`Open ${wish.title}`} style={{ '--c': colors.get(wish.category) } as CSSProperties}
+        initial={{ opacity: 0, filter: 'blur(14px) brightness(1.6)' }} animate={{ opacity: 1, filter: 'blur(0px) brightness(1)' }} transition={{ delay: 0.25 + index * 0.12, duration: 1.4, ease: [0.16, 1, 0.3, 1] }}>
+        <Photo wish={wish} color={colors.get(wish.category)} eager={index < 2} />
+        {wish.price !== null && <Halo value={progressOf(wish)} />}
+        <span className="frame-title">{wish.title}</span>
+        <span className="imprint">{isFunded(wish) ? 'READY' : filmDate(createdTime(wish) || Date.now())} · {numbers.get(wish.id)}</span>
+      </motion.button>)}
     </div>
+    <div className="perf bottom" aria-hidden="true" />
+    {first && <div className="strip-cta">
+      <button className="btn btn-sun" onClick={() => onSave(first)}><span>Gather light for {first.title}</span> <Sparkles size={17} /></button>
+      <p className="hint">{money(first.saved)} gathered · {money(Math.max(0, first.price! - first.saved))} until it shines</p>
+    </div>}
   </section>
 }

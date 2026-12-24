@@ -5,7 +5,7 @@ import { ChevronDown, Pencil, Plus, Search, X } from 'lucide-react'
 import { SORTS, isFunded, money, progressOf } from '../core/model'
 import type { Wish } from '../core/model'
 import type { Wishlist } from '../core/useWishlist'
-import { Photo, Ruler, Stamp, settle, spring } from './kit'
+import { Halo, Photo, Ruler, Stamp, filmDate, settle, spring } from './kit'
 
 type CardProps = {
   wish: Wish; number: string; color?: string; fresh: boolean; justGot: boolean
@@ -22,10 +22,11 @@ export const WishCard = memo(function WishCard({ wish, number, color, fresh, jus
     <button className="card-hit" onClick={() => onOpen(wish)} aria-label={`${wish.title}${priced ? `, ${Math.round(progressOf(wish))}% saved` : ''}${got ? ', got it' : ''}`} />
     <div className="card-photo">
       <Photo wish={wish} color={color} />
-      <span className="card-no">No.{number}</span>
-      {priced && !got && !funded && <span className="tag">{money(wish.price!)}</span>}
+      {priced && !got && !funded && <Halo value={progressOf(wish)} />}
+      <span className="card-no imprint">No.{number}</span>
+      {priced && !got && !funded && <span className="tag imprint">{money(wish.price!)}</span>}
       {funded && !got && <span className="ready-band">Fully saved</span>}
-      {got && <Stamp fresh={justGot}>Got it</Stamp>}
+      {got && <Stamp fresh={justGot} sub={filmDate()}>Got it</Stamp>}
     </div>
     <div className="card-body">
       <div className="card-cat"><span className="swatch" /><span className="label">{wish.category}</span></div>

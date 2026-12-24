@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { ExternalLink, ImagePlus, Link2, Pencil, Plus, Share2, Trash2, X } from 'lucide-react'
-import { CATEGORY_COLORS, KINDS, PRIORITIES, addedLabel, currencySymbol, isFunded, money, parseAmount, progressOf, quickAmounts } from '../core/model'
+import { CATEGORY_COLORS, KINDS, PRIORITIES, addedLabel, createdTime, currencySymbol, isFunded, money, parseAmount, progressOf, quickAmounts } from '../core/model'
 import type { Category, Wish, WishForm } from '../core/model'
 import { nextOccurrence, toLocalInput } from '../core/settings'
 import type { Repeat, Reminder } from '../core/settings'
 import type { Deposit } from '../core/useWishlist'
-import { Photo, Ruler, Sheet, Stamp, shortDate } from './kit'
+import { Halo, Photo, Ruler, Sheet, Stamp, filmDate, shortDate } from './kit'
 
 export const PRIORITY_LABEL: Record<string, string> = { High: 'Really want', Medium: 'Want', Low: 'Someday' }
 const REPEATS: { value: Repeat; label: string }[] = [{ value: 'none', label: 'Once' }, { value: 'day', label: 'Daily' }, { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]
@@ -184,12 +184,14 @@ export function WishDetailSheet({ wish, color, number, reminder, deposits, justG
     {shown && <>
       <div className="detail-photo" style={{ '--c': color } as CSSProperties}>
         <Photo wish={shown} color={color} eager />
-        {shown.purchased && <Stamp big fresh={justGot} sub={shortDate()}>Got it</Stamp>}
+        {!shown.purchased && !isFunded(shown) && <span className="imprint">{filmDate(createdTime(shown) || Date.now())} · No.{number}</span>}
+        {priced && !shown.purchased && !isFunded(shown) && <Halo value={progressOf(shown)} />}
+        {shown.purchased && <Stamp big fresh={justGot} sub={filmDate()}>Got it</Stamp>}
         {!shown.purchased && isFunded(shown) && <span className="ready-band">Fully saved · ready when you are</span>}
       </div>
       {shown.note && <p className="detail-note">{shown.note}</p>}
       {priced && <div style={{ marginTop: 18 }}>
-        <div className="feature-money num" style={{ margin: '0 0 6px' }}><span><b>{money(shown.saved)}</b> of {money(shown.price!)}</span><span>{Math.round(progressOf(shown))}%</span></div>
+        <div className="detail-money num"><span><b>{money(shown.saved)}</b> gathered of {money(shown.price!)}</span><span className="date">{Math.round(progressOf(shown))}%</span></div>
         <Ruler value={progressOf(shown)} big label="Saved so far" />
       </div>}
       <div className="facts">
@@ -203,7 +205,7 @@ export function WishDetailSheet({ wish, color, number, reminder, deposits, justG
       {!!shown.tags.length && <div className="tags">{shown.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}
 
       <div className="detail-actions">
-        {priced && !shown.purchased && !isFunded(shown) && <button className="btn btn-ink btn-wide" onClick={() => onSave(shown)}><Plus size={17} /> Put money aside</button>}
+        {priced && !shown.purchased && !isFunded(shown) && <button className="btn btn-sun btn-wide" onClick={() => onSave(shown)}><Plus size={17} /> Put money aside</button>}
         <button className={`btn ${shown.purchased ? '' : isFunded(shown) || !priced ? 'btn-red btn-wide' : 'btn-wide'}`} onClick={() => onToggle(shown)}>{shown.purchased ? 'Move back to wanted' : 'I got it'}</button>
         <button className="btn" onClick={() => onEdit(shown)}><Pencil size={16} /> Edit</button>
         <button className="btn" onClick={() => onShare(shown)}><Share2 size={16} /> Share</button>
@@ -211,7 +213,7 @@ export function WishDetailSheet({ wish, color, number, reminder, deposits, justG
       </div>
 
       {priced && <div className="receipt" aria-label="Money put aside">
-        <div className="receipt-head">Put aside</div>
+        <div className="receipt-head">Put aside · light log</div>
         {deposits.length ? [...deposits].reverse().slice(0, 30).map(deposit => <div key={deposit.at} className="receipt-line">
           <span>{shortDate(deposit.at)}</span><i /><span>+{money(deposit.amount)}</span>
           <button onClick={() => onUndoDeposit(shown, deposit)} aria-label={`Take back ${money(deposit.amount)} from ${shortDate(deposit.at)}`}><X size={14} /></button>
@@ -302,7 +304,7 @@ export function CollectionSheet({ open, editing, categories, count, onClose, onC
         : <div style={{ display: 'grid', gap: 10, paddingTop: 10 }}>
           {count > 0 && <label className="field" style={{ marginBottom: 0 }}><span className="label">Move its wishes to</span>
             <select className="select" value={moveTo} onChange={event => setMoveTo(event.target.value)}>{others.map(category => <option key={category.name}>{category.name}</option>)}</select></label>}
-          <div style={{ display: 'flex', gap: 8 }}><button className="btn" style={{ flex: 1 }} onClick={() => setConfirming(false)}>Keep it</button><button className="btn btn-red" style={{ flex: 1 }} onClick={() => onRemove(editing.name, moveTo)}>Delete</button></div>
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn" style={{ flex: 1 }} onClick={() => setConfirming(false)}>Keep it</button><button className="btn btn-danger" style={{ flex: 1 }} onClick={() => onRemove(editing.name, moveTo)}>Delete</button></div>
         </div>}
     </div>}
   </Sheet>
@@ -314,7 +316,7 @@ export function ConfirmSheet({ wish, onClose, onConfirm }: { wish: Wish | null; 
   if (wish) last.current = wish
   const shown = wish ?? last.current
   return <Sheet open={!!wish} onClose={onClose} kicker="Delete" title={`Delete ${shown?.title ?? 'this wish'}?`}
-    footer={<><button className="btn" onClick={onClose}>Keep it</button><button className="btn btn-red" onClick={() => shown && onConfirm(shown)}><Trash2 size={16} /> Delete</button></>}>
+    footer={<><button className="btn" onClick={onClose}>Keep it</button><button className="btn btn-danger" onClick={() => shown && onConfirm(shown)}><Trash2 size={16} /> Delete</button></>}>
     <p style={{ margin: 0, color: 'var(--ink-2)' }}>It comes off your list{shown?.saved ? `, along with the ${money(shown.saved)} you noted as saved` : ''}. You can undo this for a few seconds.</p>
   </Sheet>
 }

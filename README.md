@@ -1,6 +1,6 @@
 # The Wishlist
 
-A catalogue of the things you want, and a ledger of what you put aside for each. Objects, trips, someday plans: give each one a price tag, put money aside whenever you can, and stamp it when it's yours.
+The things you're hoping for, kept in one warm place. Objects, trips, someday plans: give each one a price, put money aside whenever you can, and watch it fill with light until it's yours.
 
 **Get it**
 - **Android:** download [`the-wishlist.apk`](https://github.com/Piyush-XE1/The-Wishlist/releases/latest/download/the-wishlist.apk) from the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest).
@@ -10,13 +10,15 @@ A catalogue of the things you want, and a ledger of what you put aside for each.
 
 The core is unchanged from the first version: wishes with a collection, kind, price, savings, picture (link or upload), note, priority, link and tags; custom collections; search (`/`), sorting, and moving wishes to **Got**. Everything is saved on the device in `localStorage` under the same keys as before, so existing lists carry straight over.
 
-### Design
-The look is a printed catalogue rather than an app template: warm paper, black ink and one vermilion accent.
-- A masthead with your name, the date and a running ledger (put aside, of, wanted) whose numbers roll like a counter
-- Each wish is a numbered entry with a swing price tag; wishes without a photo get a typeset cover instead of a stock picture
-- Progress is a measuring ruler that fills in red; a wish you get is stamped *Got it* with a rubber stamp
-- Index tabs for collections, a deposit slip for putting money aside, receipts of every deposit with Undo
-- Bricolage Grotesque, Instrument Serif and IBM Plex Mono; Day and Night looks; bottom sheets you drag down to close; `prefers-reduced-motion` respected
+### Design: Golden film
+Golden hour, shot on film. Day is the last half hour of sunlight; Night is the same roll developed dark, with halation round the highlights.
+- A low sun, a red light leak drifting across the screen, dust in the air and film grain behind everything
+- Your name and the title come into focus like a print developing; the total you've put aside glows and rolls like a counter
+- **Next up** is a strip of film: each wish is a frame with sprocket holes, a ring of light that fills as you save, and the camera's orange date imprint
+- Wishes sit on frosted glass; ones without a photo get a soft, out-of-focus picture in their collection's colour, different for every wish
+- Progress is a light meter; a wish you get is dated by the camera with *Got it*; every deposit is printed in a dark film log with Undo
+- Type: Fraunces (soft, wonky) for names and amounts, Bricolage Grotesque for reading, VT323 for date stamps; all bundled, so it works offline
+- Bottom sheets you drag down to close; `prefers-reduced-motion` respected
 
 ### Your currency
 Pick a currency on first run or in Settings (it's guessed from your phone's region). Every amount, the quick-add buttons, notification buttons and the widgets follow it.
@@ -52,7 +54,7 @@ npm run test:e2e    # browser tests at phone, small-phone and desktop sizes (Pla
 
 Project layout:
 - `src/core/` — the wishlist model, storage and rules (`model.ts`, `useWishlist.ts`), plus settings and reminders
-- `src/ui/` — the interface (`Masthead`, `Catalogue`, `Sheets`, `Settings`, shared pieces in `kit.tsx`; motion via [`motion`](https://motion.dev))
+- `src/ui/` — the interface (`Scene` for the light, `Masthead` with the film strip, `Catalogue`, `Sheets`, `Settings`, shared pieces in `kit.tsx`; motion via [`motion`](https://motion.dev))
 - `src/styles/app.css` — the whole design system
 - `tests/e2e/` — end-to-end tests
 - `src/native/` — notifications, deep links, share intake, haptics, backup and the bridge to Android

@@ -116,6 +116,15 @@ export function Ruler({ value, big, label }: { value: number; big?: boolean; lab
 }
 
 // ---------- pictures ----------
+/** Where the soft light falls on a wish with no photo: different for every title, the same every time. */
+function coverLight(title: string) {
+  let seed = 2166136261
+  for (const char of title) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619)
+  const next = () => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507); return ((seed >>> 0) % 1000) / 1000 }
+  const at = (min: number, max: number) => `${Math.round(min + next() * (max - min))}%`
+  return { '--x1': at(10, 50), '--y1': at(15, 55), '--x2': at(55, 92), '--y2': at(5, 35), '--x3': at(30, 80), '--y3': at(65, 95) }
+}
+
 export function Photo({ wish, color, eager }: { wish: Pick<Wish, 'image' | 'title' | 'kind'>; color?: string; eager?: boolean }) {
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [wish.image])
@@ -126,7 +135,7 @@ export function Photo({ wish, color, eager }: { wish: Pick<Wish, 'image' | 'titl
   const words = wish.title.trim().split(/\s+/)
   const word = words.find((item, index) => index === words.length - 1 || !/^(a|an|the|my|some|learn|to)$/i.test(item)) ?? ''
   const letter = (word.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase()
-  return <div className="cover" style={{ '--c': color } as CSSProperties} aria-hidden="true">
+  return <div className="cover" style={{ '--c': color, ...coverLight(wish.title) } as CSSProperties} aria-hidden="true">
     <span className="cover-kind">{wish.kind}</span>
     <span className="cover-letter">{letter}</span>
   </div>
@@ -135,10 +144,17 @@ export function Photo({ wish, color, eager }: { wish: Pick<Wish, 'image' | 'titl
 // ---------- the stamp ----------
 export function Stamp({ fresh, big, children, sub }: { fresh?: boolean; big?: boolean; children: ReactNode; sub?: ReactNode }) {
   return <motion.span className={`stamp ${big ? 'big' : ''}`} aria-hidden="true"
-    initial={fresh ? { scale: 2.3, opacity: 0, rotate: -26 } : false} animate={{ scale: 1, opacity: 0.92, rotate: -12 }}
-    transition={{ type: 'spring', stiffness: 700, damping: 24, mass: 1.1 }}>
+    initial={fresh ? { scale: 1.9, opacity: 0, rotate: -14, filter: 'blur(6px)' } : false} animate={{ scale: 1, opacity: 1, rotate: -5, filter: 'blur(0px)' }}
+    transition={{ type: 'spring', stiffness: 520, damping: 26, mass: 1 }}>
     {children}{sub && <small>{sub}</small>}
   </motion.span>
+}
+
+// ---------- the halo: a ring of light that fills as money is put aside ----------
+export function Halo({ value, className }: { value: number; className?: string }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => { const frame = requestAnimationFrame(() => setShown(value)); return () => cancelAnimationFrame(frame) }, [value])
+  return <span className={`halo ${className ?? ''}`} aria-hidden="true" style={{ '--hp': Math.max(0, Math.min(100, shown)) } as CSSProperties}>{Math.round(value)}</span>
 }
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (value: boolean) => void; label: string }) {
@@ -146,6 +162,13 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (value:
 }
 
 export const added = (wish: Wish) => addedLabel(wish)
+
+/** The camera's date imprint: '26 12 24. */
+export const filmDate = (time: number | Date = Date.now()) => {
+  const date = new Date(time)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `'${two(date.getFullYear() % 100)} ${two(date.getMonth() + 1)} ${two(date.getDate())}`
+}
 
 /** Short date for stamps and receipts: 23 DEC. */
 export const shortDate = (time: number | Date = Date.now()) => new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })

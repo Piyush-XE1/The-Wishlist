@@ -1,16 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#E0401B"/>
-  <g transform="rotate(-12 256 256)">
-    <path d="M160 256 C 124 214, 96 178, 78 128" fill="none" stroke="#1A1815" stroke-width="7" stroke-linecap="round"/>
-    <path d="M172 168 H394 Q412 168 412 186 V326 Q412 344 394 344 H172 L102 256 Z" fill="#F4EEE3"/>
-    <circle cx="160" cy="256" r="15" fill="#E0401B"/>
-    <rect x="204" y="204" width="164" height="28" rx="4" fill="#1A1815"/>
-    <rect x="204" y="244" width="104" height="16" rx="3" fill="#1A1815" opacity=".5"/>
-    <g stroke="#1A1815" stroke-width="3">
-      <path d="M204 306 H372"/>
-      <path d="M204 294 V306 M220.8 298 V306 M237.6 298 V306 M254.4 298 V306 M271.2 298 V306 M288 294 V306 M304.8 298 V306 M321.6 298 V306 M338.4 298 V306 M355.2 298 V306 M372 294 V306"/>
-    </g>
-    <rect x="204" y="298" width="104" height="9" fill="#E0401B"/>
-    <path d="M300 282 H316 L308 294 Z" fill="#E0401B"/>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#FFCF7A"/><stop offset="0.45" stop-color="#EE7A34"/><stop offset="1" stop-color="#7A220C"/>
+    </linearGradient>
+    <radialGradient id="leak" cx="1" cy="0.55" r="0.6">
+      <stop offset="0" stop-color="#FF3D1A" stop-opacity=".85"/><stop offset=".45" stop-color="#FF7A2A" stop-opacity=".35"/><stop offset="1" stop-color="#FF7A2A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".3" stop-color="#FFF6D6"/><stop offset=".55" stop-color="#FFE3A0" stop-opacity=".7"/><stop offset="1" stop-color="#FFD07A" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+    <clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <rect width="512" height="512" fill="url(#leak)"/>
+    <circle cx="256" cy="256" r="190" fill="url(#glow)"/>
+    <circle cx="256" cy="256" r="122" fill="none" stroke="#FFF3C2" stroke-opacity=".28" stroke-width="22"/>
+    <circle cx="256" cy="256" r="122" fill="none" stroke="#FFD07A" stroke-width="30" stroke-linecap="round" stroke-dasharray="575 1000" transform="rotate(-90 256 256)" filter="url(#soft)"/>
+    <circle cx="256" cy="256" r="122" fill="none" stroke="#FFF8E2" stroke-width="22" stroke-linecap="round" stroke-dasharray="575 1000" transform="rotate(-90 256 256)"/>
+    <circle cx="256" cy="256" r="70" fill="#FFFFFF"/>
+    <circle cx="256" cy="256" r="70" fill="#FFE7A8" opacity=".35"/>
   </g>
 </svg>

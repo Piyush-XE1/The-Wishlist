@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Golden film, day: the last half hour of sunlight. -->
 <resources>
-    <color name="wl_paper">#FFF1ECE2</color>
-    <color name="wl_card">#FFFBF8F2</color>
-    <color name="wl_ink">#FF1A1815</color>
-    <color name="wl_ink2">#FF6B6458</color>
-    <color name="wl_red">#FFE0401B</color>
-    <color name="wl_on_red">#FFFFF8F0</color>
-    <color name="wl_rule">#331A1815</color>
-    <color name="wl_mark">#FFF2D04A</color>
+    <color name="wl_paper">#FFFCE6C2</color>
+    <color name="wl_paper2">#FFF2B670</color>
+    <color name="wl_card">#99FFF6E4</color>
+    <color name="wl_ink">#FF3A1A0A</color>
+    <color name="wl_ink2">#FF7E4A26</color>
+    <color name="wl_red">#FFD8561A</color>
+    <color name="wl_gold">#FFFFD07A</color>
+    <color name="wl_on_red">#FF4A1A04</color>
+    <color name="wl_rule">#333A1A0A</color>
+    <color name="wl_mark">#FFFFD07A</color>
 </resources>
