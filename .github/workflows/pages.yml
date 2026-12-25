@@ -1,8 +1,8 @@
 name: Website
 
+# The Android app is the main way to use The Wishlist, so the site is only deployed when started by hand
+# (Actions → Website → Run workflow). Enable GitHub Pages with Source: GitHub Actions first.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

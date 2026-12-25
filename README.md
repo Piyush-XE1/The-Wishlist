@@ -2,9 +2,11 @@
 
 The things you're hoping for, kept in one warm place. Objects, trips, someday plans: give each one a price, put money aside whenever you can, and watch it fill with light until it's yours.
 
-**Get it**
-- **Android:** download [`the-wishlist.apk`](https://github.com/Piyush-XE1/The-Wishlist/releases/latest/download/the-wishlist.apk) from the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest).
-- **Web:** <https://piyush-xe1.github.io/The-Wishlist/> once GitHub Pages is enabled (see below). It installs as an app from the browser too.
+**Get it:** download [`the-wishlist.apk`](https://github.com/Piyush-XE1/The-Wishlist/releases/latest/download/the-wishlist.apk) from the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest) and install it on your Android phone. New versions install over the old one and keep your list.
+
+**Keep your list safe:** everything is stored in the app on your phone. It survives updates, but uninstalling the app or clearing its data removes it, so use **Settings → Save a backup** now and then and keep the file somewhere off the phone (Drive, email). **Restore a backup** brings it back.
+
+The same app also runs as a website, but browser storage is easier to lose, so the app is the recommended way to use it.
 
 ## What it does
 
@@ -76,4 +78,4 @@ The **Android APK** workflow (`.github/workflows/android.yml`) runs the unit and
 
 ## Website
 
-`.github/workflows/pages.yml` deploys the site to GitHub Pages on every push to `main`. Turn it on once in **Settings → Pages → Build and deployment → Source: GitHub Actions**. If you host it elsewhere, build with `VITE_SITE_URL=https://your.site/ npm run build` so the app's “Open on the web” links point there.
+Optional. `.github/workflows/pages.yml` deploys the site to GitHub Pages only when you start it by hand (**Actions → Website → Run workflow**), so pushes to `main` don't try to deploy. To use it, first set **Settings → Pages → Build and deployment → Source: GitHub Actions**. If you host it elsewhere, build with `VITE_SITE_URL=https://your.site/ npm run build` so the app's “Open on the web” links point there.
