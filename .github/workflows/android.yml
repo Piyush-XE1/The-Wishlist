@@ -156,7 +156,7 @@ jobs:
 
             **Install:** download `the-wishlist-${{ steps.version.outputs.name }}.apk` below on your Android phone (Android 8.0+), open it, and allow installs from your browser if asked. It installs over the previous version and keeps your list.
 
-            ### What's new in 2.0
+            ### What's in 1.0, the first stable release
             - **A new logo and a start animation**: the wish star inside its ring of light. When the app opens, the ring fills, the star flares and the name develops like film, then it opens onto your list. Tap to skip.
             - **A better wish board** for adding and editing: a live preview of the wish as you type, big name and price fields with a saved-so-far bar, and the note, shop link, tags and reminder tucked under Details. It asks before throwing away what you typed.
             - **Your list is safer**: photos are kept as files in the app instead of filling its storage, every change is also written to a safety copy that Android backs up, and if the app's storage is ever emptied your list is put back on the next start. Backup files now carry your photos too.

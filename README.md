@@ -2,11 +2,11 @@
 
 The things you're hoping for, kept in one warm place. Objects, trips, someday plans: give each one a price, put money aside whenever you can, and watch it fill with light until it's yours.
 
-**Get it:** open the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest), download the APK (named with its version, like `the-wishlist-2.0.0.apk`) and install it on your Android phone. New versions install over the old one and keep your list.
+**Get it:** open the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest), download the APK (named with its version, like `the-wishlist-1.0.0.apk`) and install it on your Android phone. New versions install over the old one and keep your list.
 
 **Keep your list safe:** everything is stored in the app on your phone and survives updates. Photos you add are kept as files in the app, and every change is also written to a safety copy that Android's own backup includes; if the app's storage is ever emptied, the list is put back from it on the next start. Uninstalling the app or clearing its data still removes everything, so use **Settings → Save a backup** now and then and keep the file somewhere off the phone (Drive, email). The backup carries your photos, and **Restore a backup** brings it all back.
 
-**Versions:** 1.0.0 is the first Golden film app; 2.0.0 adds the new logo and start animation, the new wish board and the safety copy.
+**Versions:** 1.0.0 is the first stable release: Golden film with the new logo and start animation, the wish board and the safety copy.
 
 The same app also runs as a website, but browser storage is easier to lose, so the app is the recommended way to use it.
 
@@ -81,7 +81,7 @@ Requires Node.js 24+, Java 21 and the Android SDK.
 npm run android:debug
 ```
 
-The **Android APK** workflow (`.github/workflows/android.yml`) runs the unit and browser tests, then builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Releases are automatic:** when a push to `main` carries a `package.json` version that has no release yet, the workflow publishes release `v<version>` with `the-wishlist-<version>.apk` attached. So to ship an update, bump `version` in `package.json` and merge to `main`. Pushing a tag like `v2.0.1`, publishing a release on GitHub, or running the workflow manually with *Also publish this build as a GitHub release* does the same.
+The **Android APK** workflow (`.github/workflows/android.yml`) runs the unit and browser tests, then builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Releases are automatic:** when a push to `main` carries a `package.json` version that has no release yet, the workflow publishes release `v<version>` with `the-wishlist-<version>.apk` attached. So to ship an update, bump `version` in `package.json` and merge to `main`. Pushing a tag like `v1.0.1`, publishing a release on GitHub, or running the workflow manually with *Also publish this build as a GitHub release* does the same.
 
 **Signing.** Without secrets, APKs are signed with the development keystore checked in at `android/app/wishlist-dev.keystore`, so every release installs over the previous one. Before publishing to Google Play, create your own keystore and add these repository secrets; the workflow will use it automatically:
 `WISHLIST_KEYSTORE_BASE64` (the keystore, base64-encoded), `WISHLIST_KEYSTORE_PASSWORD`, `WISHLIST_KEY_ALIAS`, `WISHLIST_KEY_PASSWORD`. (Switching keys means users must uninstall the old build once.)
