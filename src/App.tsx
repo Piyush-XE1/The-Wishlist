@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig } from 'motion/react'
 import { Heart, LayoutGrid, Plus, Search, Settings2 } from 'lucide-react'
 import { App as CapApp } from '@capacitor/app'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
-import { blankForm, catalogueNumbers, formFromWish, guessCurrency, money, progressOf, setCurrency, spotlightOrder, wishFromForm } from './core/model'
+import { blankForm, catalogueNumbers, formFromWish, guessCurrency, money, parseAmount, progressOf, setCurrency, spotlightOrder, wishFromForm } from './core/model'
 import type { Category, Wish, WishForm } from './core/model'
 import { useWishlist } from './core/useWishlist'
 import type { Deposit } from './core/useWishlist'
@@ -17,11 +17,14 @@ import type { AppIntent } from './native/links'
 import { notifyNow, onNotificationAction, openExactAlarmSettings, permissionState, quickSave, requestPermission, syncNotifications } from './native/notifications'
 import type { NotificationAction } from './native/notifications'
 import { exportBackup, makeTransferLink, parseBackup, readTransferPayload } from './native/backup'
+import { cleanPhotos, moveDataPhotos, storePhoto, writeSnapshot } from './native/photos'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Toasts } from './ui/kit'
 import type { Toast } from './ui/kit'
 import { Masthead, Strip } from './ui/Masthead'
 import { Scene } from './ui/Scene'
+import { Intro, LogoMark } from './ui/Logo'
+import { SplashScreen } from '@capacitor/splash-screen'
 import { Catalogue } from './ui/Catalogue'
 import { CollectionSheet, ConfirmSheet, SavingsSheet, WishDetailSheet, WishFormSheet } from './ui/Sheets'
 import { SettingsSheet, Welcome } from './ui/Settings'
@@ -76,6 +79,11 @@ export default function App() {
   const [fresh, setFresh] = useState<string | null>(null)
   const [justGot, setJustGot] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  // The start animation plays once each time the app is opened.
+  const [intro, setIntro] = useState(() => { try { if (sessionStorage.getItem('wishlist-intro-seen')) return false; sessionStorage.setItem('wishlist-intro-seen', '1') } catch { /* private mode */ } return true })
+  useEffect(() => { if (!intro && isNative) void SplashScreen.hide().catch(() => undefined) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The wish board asks before throwing away what was typed.
+  const formGuard = useRef<(() => boolean) | null>(null)
   const byId = list.byId
 
   const flash = (setter: (id: string | null) => void, id: string, ms = 2200) => { setter(id); window.setTimeout(() => setter(null), ms) }
@@ -122,9 +130,14 @@ export default function App() {
   }, [wishes, settings, reminders, syncKey])
 
   // ---------- core actions with feedback ----------
-  const saveWish = (next: WishForm, reminder: Reminder | null) => {
+  const saving = useRef(false)
+  const saveWish = async (next: WishForm, reminder: Reminder | null) => {
+    if (saving.current) return
+    saving.current = true
+    let image = next.image
+    try { image = await storePhoto(next.image) } catch { announce('That picture could not be kept. The wish is saved without it.', 'warn'); image = '' } finally { saving.current = false }
     const editing = form.editing ? byId(form.editing.id) ?? form.editing : null
-    const wish = wishFromForm(next, editing)
+    const wish = wishFromForm({ ...next, image }, editing)
     if (!wish || !list.upsertWish(wish)) return
     const nextReminders = { ...remindersRef.current }
     if (reminder) nextReminders[wish.id] = reminder; else delete nextReminders[wish.id]
@@ -199,6 +212,31 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [wishes, colors, settings.name, totals, currency])
 
+  // ---------- keeping the list safe (Android app) ----------
+  // Photos added before files were used (or restored from a backup) move out of storage into files.
+  useEffect(() => {
+    if (!isNative || !wishes.some(wish => wish.image.startsWith('data:'))) return
+    let gone = false
+    void moveDataPhotos(wishes).then(moved => {
+      if (gone) return
+      const swaps = Object.fromEntries(Object.entries(moved).map(([id, to]) => [id, { from: wishes.find(wish => wish.id === id)!.image, to }]))
+      list.setImages(swaps)
+    })
+    return () => { gone = true }
+  }, [wishes]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Once a start, tidy away photo files nothing uses any more.
+  const latestWishes = useRef(wishes)
+  latestWishes.current = wishes
+  useEffect(() => { const timer = window.setTimeout(() => void cleanPhotos(latestWishes.current), 8000); return () => window.clearTimeout(timer) }, [])
+  // Every change also goes to the safety copy.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void writeSnapshot(), 800)
+    return () => window.clearTimeout(timer)
+  }, [wishes, categories, ledger, reminders, settings])
+  useEffect(() => {
+    if (sessionStorage.getItem('wishlist-restored')) { sessionStorage.removeItem('wishlist-restored'); announce('Your list was missing, so it was put back from the app’s safety copy.', 'joy') }
+  }, [announce])
+
   // Installed web app badge: wishes that are fully saved but not yet stamped.
   useEffect(() => {
     if (isNative) return
@@ -237,11 +275,11 @@ export default function App() {
   useEffect(() => onNotificationAction((action: NotificationAction) => {
     const now = latest.current
     const wish = action.wishId ? now.byId(action.wishId) : null
-    const amount = Number((action.inputValue ?? '').replace(/[^0-9.]/g, ''))
+    const amount = parseAmount(action.inputValue ?? '')
     switch (action.actionId) {
       case 'save-quick': if (wish) now.addSavings(wish, quickSave(), true); break
       case 'save-25': if (wish) now.addSavings(wish, 25, true); break // buttons on notifications from version 2.0
-      case 'save-custom': if (wish && amount > 0) now.addSavings(wish, amount, true); else if (wish) setSavingsId(wish.id); break
+      case 'save-custom': if (wish && amount && amount > 0) now.addSavings(wish, amount, true); else if (wish) setSavingsId(wish.id); break
       case 'snooze': {
         const reminder = wish ? remindersRef.current[wish.id] : undefined
         if (wish && reminder) { now.persistReminders({ ...remindersRef.current, [wish.id]: { ...reminder, snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() } }); now.announce(`We’ll remind you about ${wish.title} tomorrow.`) }
@@ -262,7 +300,7 @@ export default function App() {
     () => confirmId ? (setConfirmId(null), true) : false,
     () => savingsId ? (setSavingsId(null), true) : false,
     () => collection.open ? (setCollection(current => ({ ...current, open: false })), true) : false,
-    () => form.open ? (setForm(current => ({ ...current, open: false })), true) : false,
+    () => form.open ? (formGuard.current?.() !== false && setForm(current => ({ ...current, open: false })), true) : false,
     () => detailId ? (setDetailId(null), true) : false,
     () => settingsOpen ? (setSettingsOpen(false), true) : false,
     () => searchOpen || list.query ? (closeSearch(), true) : false,
@@ -331,7 +369,7 @@ export default function App() {
       <header className={`topbar ${scrolled ? 'scrolled' : ''} ${atTop && !searchOpen && !list.query ? 'at-top' : ''}`}>
         <div className="topbar-inner">
           <a className="wordmark" href="#top" onClick={event => { event.preventDefault(); goTop() }} aria-label="The Wishlist, back to top">
-            <span className="wordmark-sun" aria-hidden="true" /><span className="wordmark-main">wishlist</span>
+            <LogoMark size={22} /><span className="wordmark-main">wishlist</span>
           </a>
           <button className="icon-btn" onClick={openSearch} aria-label="Search"><Search size={20} /></button>
           <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings, notifications and widgets"><Settings2 size={20} />{!settings.notifications && permission !== 'unsupported' && <span className="dot-badge" />}</button>
@@ -365,7 +403,7 @@ export default function App() {
         onClose={() => setDetailId(null)} onEdit={openEdit} onSave={openSavings} onToggle={toggleGot} onShare={wish => void shareWish(wish)} onDelete={wish => setConfirmId(wish.id)}
         onUndoDeposit={(wish: Wish, deposit: Deposit) => { list.undoDeposit(wish.id, deposit); announce(`Took back ${money(deposit.amount)}.`) }} />
       <WishFormSheet open={form.open} editing={form.editing} initial={form.initial} categories={categories} reminder={form.reminder}
-        onSubmit={saveWish} onClose={() => setForm(current => ({ ...current, open: false }))} onDelete={wish => setConfirmId(wish.id)} onNotice={message => announce(message, 'warn')}
+        guard={formGuard} onSubmit={(next, reminder) => void saveWish(next, reminder)} onClose={() => setForm(current => ({ ...current, open: false }))} onDelete={wish => setConfirmId(wish.id)} onNotice={message => announce(message, 'warn')}
         onCreateCollection={name => { const created = list.addCategory(name); if (created) setActiveCategory('Everything'); return created }} />
       <SavingsSheet wish={byId(savingsId)} onClose={() => setSavingsId(null)} onAdd={(wish, amount) => addSavings(wish, amount)} />
       <CollectionSheet open={collection.open} editing={collection.editing} categories={categories} count={editingCollectionCount}
@@ -395,6 +433,7 @@ export default function App() {
           if (isNative) { await shareText('My wishlist', 'Open my wishlist on the web', link); return }
           try { await navigator.clipboard.writeText(link); announce('Link copied. Open it on the other device.', 'joy') } catch { void shareText('My wishlist', 'Open my wishlist', link) }
         }} />
+      {intro && <Intro onDone={() => setIntro(false)} />}
       <AnimatePresence>{!settings.onboarded && <Welcome key="welcome" open onDone={(name, chosen) => { update({ onboarded: true, name: name.trim(), currency: chosen }); feel('success') }} />}</AnimatePresence>
       <Toasts toasts={toasts} dismiss={dismissToast} />
     </div>

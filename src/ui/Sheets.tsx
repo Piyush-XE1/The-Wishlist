@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
-import { ExternalLink, ImagePlus, Link2, Pencil, Plus, Share2, Trash2, X } from 'lucide-react'
+import type { CSSProperties, FormEvent, MutableRefObject } from 'react'
+import { ChevronDown, ExternalLink, ImagePlus, Link2, Pencil, Plus, Share2, Trash2, X } from 'lucide-react'
 import { CATEGORY_COLORS, KINDS, PRIORITIES, addedLabel, createdTime, currencySymbol, isFunded, money, parseAmount, progressOf, quickAmounts } from '../core/model'
 import type { Category, Wish, WishForm } from '../core/model'
 import { nextOccurrence, toLocalInput } from '../core/settings'
@@ -52,25 +52,38 @@ type FormProps = {
   onSubmit: (form: WishForm, reminder: Reminder | null) => void
   onClose: () => void; onDelete: (wish: Wish) => void; onNotice: (message: string) => void
   onCreateCollection: (name: string) => string | null
+  /** Filled in by the sheet: returns false (and asks first) when closing would lose changes. */
+  guard?: MutableRefObject<(() => boolean) | null>
 }
-export function WishFormSheet({ open, editing, initial, categories, reminder: initialReminder, onSubmit, onClose, onDelete, onNotice, onCreateCollection }: FormProps) {
+const sameForm = (a: WishForm, b: WishForm) => (Object.keys(a) as (keyof WishForm)[]).every(key => a[key] === b[key])
+
+export function WishFormSheet({ open, editing, initial, categories, reminder: initialReminder, onSubmit, onClose, onDelete, onNotice, onCreateCollection, guard }: FormProps) {
   const [form, setForm] = useState(initial)
   const [reminder, setReminder] = useState<Reminder | null>(initialReminder)
   const [linkMode, setLinkMode] = useState(false)
   const [newCollection, setNewCollection] = useState<string | null>(null)
+  const [details, setDetails] = useState(false)
+  const [discard, setDiscard] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!open) return
-    setForm(initial); setReminder(initialReminder); setLinkMode(false); setNewCollection(null); setError('')
+    setForm(initial); setReminder(initialReminder); setLinkMode(false); setNewCollection(null); setError(''); setDiscard(false)
+    setDetails(!!(initial.note || initial.url || initial.tags || initialReminder))
     // On a fresh, empty wish, bring up the keyboard once the sheet has settled.
     if (!initial.title) { const timer = window.setTimeout(() => titleRef.current?.focus(), 380); return () => window.clearTimeout(timer) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  const set = <K extends keyof WishForm>(key: K, value: WishForm[K]) => setForm(current => ({ ...current, [key]: value }))
+  const dirty = open && (!sameForm(form, initial) || JSON.stringify(reminder) !== JSON.stringify(initialReminder))
+  const requestClose = () => { if (dirty && !discard) { setDiscard(true); return false } return true }
+  if (guard) guard.current = open ? requestClose : null
+  const close = () => { if (requestClose()) onClose() }
+
+  const set = <K extends keyof WishForm>(key: K, value: WishForm[K]) => { setForm(current => ({ ...current, [key]: value })); setDiscard(false) }
   const price = parseAmount(form.price)
   const saved = parseAmount(form.saved) ?? 0
+  const progress = price ? Math.min(100, saved / price * 100) : 0
   const color = categories.find(category => category.name === form.category)?.color
 
   const pick = async (file?: File) => {
@@ -90,37 +103,45 @@ export function WishFormSheet({ open, editing, initial, categories, reminder: in
     const created = onCreateCollection(newCollection)
     if (created) { set('category', created); setNewCollection(null) } else onNotice(newCollection.trim() ? 'You already have a collection with that name.' : 'Give the collection a name.')
   }
+  const moneyHint = !form.price ? 'No price: a someday wish.' : price && saved >= price ? 'Fully saved. Ready when you are.' : price ? `${money(price - saved)} to go` : ''
 
-  return <Sheet open={open} onClose={onClose} full kicker={editing ? 'Edit wish' : 'New wish'} title={editing ? editing.title : 'What are you wishing for?'}
-    footer={<>
+  return <Sheet open={open} onClose={close} full kicker={editing ? 'Edit wish' : 'New wish'} title={editing ? editing.title : 'What are you wishing for?'}
+    footer={discard ? <div className="discard" role="alert">
+      <span>Discard {editing ? 'your changes' : 'this wish'}?</span>
+      <button type="button" className="btn" onClick={() => setDiscard(false)}>Keep editing</button>
+      <button type="button" className="btn btn-danger" onClick={onClose}>Discard</button>
+    </div> : <>
       {editing && <button type="button" className="btn btn-ghost" style={{ flex: 'none' }} onClick={() => onDelete(editing)} aria-label="Delete this wish"><Trash2 size={18} /></button>}
-      <button type="submit" form="wish-form" className="btn btn-red" disabled={busy}>{editing ? 'Save changes' : 'Add to my list'}</button>
+      <button type="submit" form="wish-form" className="btn btn-sun" disabled={busy}>{editing ? 'Save changes' : 'Add to my list'}</button>
     </>}>
-    <form id="wish-form" onSubmit={submit} noValidate>
-      <div className="field">
-        <span className="label">Picture</span>
-        <div className="photo-pick">
-          <div className="photo-thumb"><Photo wish={{ image: form.image, title: form.title || '?', kind: form.kind }} color={color} /></div>
-          <div className="photo-actions">
-            <label className="btn btn-small file-btn"><ImagePlus size={16} /> {busy ? 'Reading…' : form.image ? 'Change photo' : 'Choose photo'}
-              <input type="file" accept="image/*" onChange={event => { void pick(event.target.files?.[0]); event.target.value = '' }} /></label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setLinkMode(value => !value)}><Link2 size={16} /> Link</button>
-              {form.image && <button type="button" className="btn btn-small btn-ghost" onClick={() => set('image', '')}><X size={16} /> Remove</button>}
-            </div>
-          </div>
+    <form id="wish-form" className="board" onSubmit={submit} noValidate>
+      {/* The wish as it will look: a frame that fills in as you type. */}
+      <div className="board-frame" style={{ '--c': color } as CSSProperties}>
+        <Photo wish={{ image: form.image, title: form.title || '?', kind: form.kind }} color={color} />
+        {price ? <Halo value={progress} /> : null}
+        <span className="board-frame-title">{form.title.trim() || 'Your wish'}</span>
+        <span className="imprint">{filmDate()} · {form.category.toUpperCase()}</span>
+        <div className="board-frame-actions">
+          <label className="frame-btn"><ImagePlus size={16} /> {busy ? 'Reading…' : form.image ? 'Change' : 'Add photo'}
+            <input type="file" accept="image/*" aria-label={form.image ? 'Change photo' : 'Choose photo'} onChange={event => { void pick(event.target.files?.[0]); event.target.value = '' }} /></label>
+          <button type="button" className="frame-btn" onClick={() => setLinkMode(value => !value)} aria-label="Use a picture link"><Link2 size={16} /></button>
+          {form.image && <button type="button" className="frame-btn" onClick={() => set('image', '')} aria-label="Remove photo"><X size={16} /></button>}
         </div>
-        {linkMode && <input className="input" type="url" inputMode="url" placeholder="https://… picture address" value={form.image.startsWith('data:') ? '' : form.image} onChange={event => set('image', event.target.value)} />}
       </div>
+      {linkMode && <input className="input" type="url" inputMode="url" aria-label="Picture link" placeholder="https://… picture address" value={form.image.startsWith('data:') || form.image.startsWith('photo:') ? '' : form.image} onChange={event => set('image', event.target.value)} />}
 
-      <label className="field"><span className="label">Name</span>
-        <input ref={titleRef} className="input big" name="title" placeholder="A proper reading chair" value={form.title} maxLength={120} enterKeyHint="next" onChange={event => { set('title', event.target.value); setError('') }} />
+      <label className="field board-name"><span className="label">Name</span>
+        <input ref={titleRef} className="input big" name="title" placeholder="A proper reading chair" value={form.title} maxLength={120} enterKeyHint="next" autoComplete="off" onChange={event => { set('title', event.target.value); setError('') }} />
         {error && <span className="error" role="alert">{error}</span>}
       </label>
 
-      <div className="row2">
-        <MoneyField name="price" label="Price" value={form.price} onChange={value => set('price', value)} hint={form.price ? undefined : 'Leave empty for a someday wish'} />
-        <MoneyField name="saved" label="Already saved" value={form.saved} onChange={value => set('saved', value)} hint={price && saved >= price ? 'Fully saved' : undefined} />
+      <div className="board-money">
+        <div className="row2">
+          <MoneyField name="price" label="Price" value={form.price} onChange={value => set('price', value)} />
+          <MoneyField name="saved" label="Already saved" value={form.saved} onChange={value => set('saved', value)} />
+        </div>
+        <Ruler value={progress} label="Saved so far" />
+        <span className="hint num">{moneyHint}</span>
       </div>
 
       <div className="field"><span className="label">Collection</span>
@@ -135,35 +156,41 @@ export function WishFormSheet({ open, editing, initial, categories, reminder: in
       </div>
 
       <div className="field"><span className="label">How much do you want it?</span>
-        <div className="seg">{PRIORITIES.map(priority => <button type="button" key={priority} className={form.priority === priority ? 'on' : ''} onClick={() => set('priority', priority)}>{PRIORITY_LABEL[priority]}</button>)}</div>
+        <div className="seg want">{[...PRIORITIES].reverse().map((priority, index) => <button type="button" key={priority} className={form.priority === priority ? 'on' : ''} onClick={() => set('priority', priority)}>
+          <span className="suns" aria-hidden="true">{'●'.repeat(index + 1)}</span>{PRIORITY_LABEL[priority]}</button>)}</div>
       </div>
 
       <div className="field"><span className="label">What kind of wish</span>
         <div className="chips">{KINDS.map(kind => <button type="button" key={kind} className={`chip ${form.kind === kind ? 'on' : ''}`} onClick={() => set('kind', kind)}>{kind}</button>)}</div>
       </div>
 
-      <label className="field"><span className="label">Note</span>
-        <textarea className="textarea" placeholder="Why you want it, the colour, the size…" value={form.note} maxLength={600} onChange={event => set('note', event.target.value)} />
-      </label>
-      <label className="field"><span className="label">Shop link</span>
-        <input className="input" type="url" inputMode="url" placeholder="https://" value={form.url} onChange={event => set('url', event.target.value)} />
-      </label>
-      <label className="field"><span className="label">Tags</span>
-        <input className="input" placeholder="Design, For later" value={form.tags} onChange={event => set('tags', event.target.value)} />
-        <span className="hint">Separate tags with commas.</span>
-      </label>
-
-      <div className="field"><span className="label">Reminder</span>
-        <div className="toggle-row" style={{ paddingTop: 4 }}>
-          <div><b>Remind me about this</b><small>{reminder ? reminderText(reminder) : 'A nudge to put a little aside.'}</small></div>
-          <button type="button" role="switch" aria-checked={!!reminder} aria-label="Remind me about this" className="switch"
-            onClick={() => setReminder(reminder ? null : { at: (() => { const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(19, 0, 0, 0); return at.toISOString() })(), repeat: 'week' })} />
+      <button type="button" className={`details-toggle ${details ? 'open' : ''}`} aria-expanded={details} onClick={() => setDetails(value => !value)}>
+        <span><b>Details</b><small>{[form.note && 'note', form.url && 'link', form.tags && 'tags', reminder && 'reminder'].filter(Boolean).join(', ') || 'Note, shop link, tags and a reminder'}</small></span>
+        <ChevronDown size={18} />
+      </button>
+      {details && <div className="details">
+        <label className="field"><span className="label">Note</span>
+          <textarea className="textarea" placeholder="Why you want it, the colour, the size…" value={form.note} maxLength={600} onChange={event => set('note', event.target.value)} />
+        </label>
+        <label className="field"><span className="label">Shop link</span>
+          <input className="input" type="url" inputMode="url" placeholder="https://" value={form.url} onChange={event => set('url', event.target.value)} />
+        </label>
+        <label className="field"><span className="label">Tags</span>
+          <input className="input" placeholder="Design, For later" value={form.tags} onChange={event => set('tags', event.target.value)} />
+          <span className="hint">Separate tags with commas.</span>
+        </label>
+        <div className="field"><span className="label">Reminder</span>
+          <div className="toggle-row" style={{ paddingTop: 4 }}>
+            <div><b>Remind me about this</b><small>{reminder ? reminderText(reminder) : 'A nudge to put a little aside.'}</small></div>
+            <button type="button" role="switch" aria-checked={!!reminder} aria-label="Remind me about this" className="switch"
+              onClick={() => { setDiscard(false); setReminder(reminder ? null : { at: (() => { const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(19, 0, 0, 0); return at.toISOString() })(), repeat: 'week' }) }} />
+          </div>
+          {reminder && <div style={{ display: 'grid', gap: 10 }}>
+            <input className="input" type="datetime-local" aria-label="Reminder time" value={toLocalInput(new Date(reminder.at))} onChange={event => { const at = new Date(event.target.value); if (!Number.isNaN(at.getTime())) setReminder({ ...reminder, at: at.toISOString() }) }} />
+            <div className="seg">{REPEATS.map(repeat => <button type="button" key={repeat.value} className={reminder.repeat === repeat.value ? 'on' : ''} onClick={() => setReminder({ ...reminder, repeat: repeat.value })}>{repeat.label}</button>)}</div>
+          </div>}
         </div>
-        {reminder && <div style={{ display: 'grid', gap: 10 }}>
-          <input className="input" type="datetime-local" aria-label="Reminder time" value={toLocalInput(new Date(reminder.at))} onChange={event => { const at = new Date(event.target.value); if (!Number.isNaN(at.getTime())) setReminder({ ...reminder, at: at.toISOString() }) }} />
-          <div className="seg">{REPEATS.map(repeat => <button type="button" key={repeat.value} className={reminder.repeat === repeat.value ? 'on' : ''} onClick={() => setReminder({ ...reminder, repeat: repeat.value })}>{repeat.label}</button>)}</div>
-        </div>}
-      </div>
+      </div>}
     </form>
   </Sheet>
 }

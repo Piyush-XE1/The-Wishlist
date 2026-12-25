@@ -2,9 +2,11 @@
 
 The things you're hoping for, kept in one warm place. Objects, trips, someday plans: give each one a price, put money aside whenever you can, and watch it fill with light until it's yours.
 
-**Get it:** download [`the-wishlist.apk`](https://github.com/Piyush-XE1/The-Wishlist/releases/latest/download/the-wishlist.apk) from the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest) and install it on your Android phone. New versions install over the old one and keep your list.
+**Get it:** open the [latest release](https://github.com/Piyush-XE1/The-Wishlist/releases/latest), download the APK (named with its version, like `the-wishlist-2.0.0.apk`) and install it on your Android phone. New versions install over the old one and keep your list.
 
-**Keep your list safe:** everything is stored in the app on your phone. It survives updates, but uninstalling the app or clearing its data removes it, so use **Settings → Save a backup** now and then and keep the file somewhere off the phone (Drive, email). **Restore a backup** brings it back.
+**Keep your list safe:** everything is stored in the app on your phone and survives updates. Photos you add are kept as files in the app, and every change is also written to a safety copy that Android's own backup includes; if the app's storage is ever emptied, the list is put back from it on the next start. Uninstalling the app or clearing its data still removes everything, so use **Settings → Save a backup** now and then and keep the file somewhere off the phone (Drive, email). The backup carries your photos, and **Restore a backup** brings it all back.
+
+**Versions:** 1.0.0 is the first Golden film app; 2.0.0 adds the new logo and start animation, the new wish board and the safety copy.
 
 The same app also runs as a website, but browser storage is easier to lose, so the app is the recommended way to use it.
 
@@ -21,6 +23,12 @@ Golden hour, shot on film. Day is the last half hour of sunlight; Night is the s
 - Progress is a light meter; a wish you get is dated by the camera with *Got it*; every deposit is printed in a dark film log with Undo
 - Type: Fraunces (soft, wonky) for names and amounts, Bricolage Grotesque for reading, VT323 for date stamps; all bundled, so it works offline
 - Bottom sheets you drag down to close; `prefers-reduced-motion` respected
+
+### Logo and start animation
+The mark is a wish star inside a ring of light three quarters full, with a small star waiting in the gap. When the app opens it picks up from the launch screen: the ring fills, the small star flies home, the wish star flares, a light leak sweeps across and *the wishlist.* develops like film, then it opens onto the list. Tap anywhere to skip; it plays once each time the app is opened and is shortened with reduced motion.
+
+### Adding and editing a wish
+The wish board shows the wish as it will look while you type (photo or soft cover, ring of light, date imprint), with big name and price fields and a saved-so-far bar. Collection, how much you want it and what kind of wish are one tap each; the note, shop link, tags and reminder sit under **Details**. Closing with something typed asks first.
 
 ### Your currency
 Pick a currency on first run or in Settings (it's guessed from your phone's region). Every amount, the quick-add buttons, notification buttons and the widgets follow it.
@@ -39,7 +47,9 @@ Pick a currency on first run or in Settings (it's guessed from your phone's regi
 | Haptics | ✓ | vibration where supported |
 | App badge for wishes that are fully saved for | via notifications | ✓ Badging API |
 | Offline | ✓ | ✓ service worker |
-| Backup / restore (JSON) and a transfer link that moves your list between devices and between the app and the site | ✓ | ✓ |
+| Backup / restore (JSON, photos included) | ✓ | ✓ |
+| Safety copy that puts the list back if storage is emptied, included in Android backup | ✓ | — |
+| Transfer link that moves a list between browsers | — | ✓ |
 
 ## Develop
 
@@ -71,7 +81,7 @@ Requires Node.js 24+, Java 21 and the Android SDK.
 npm run android:debug
 ```
 
-The **Android APK** workflow (`.github/workflows/android.yml`) runs the unit and browser tests, then builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Releases are automatic:** when a push to `main` carries a `package.json` version that has no release yet, the workflow publishes release `v<version>` with `the-wishlist.apk` attached. So to ship an update, bump `version` in `package.json` and merge to `main`. Pushing a tag like `v2.0.1`, publishing a release on GitHub, or running the workflow manually with *Also publish this build as a GitHub release* does the same.
+The **Android APK** workflow (`.github/workflows/android.yml`) runs the unit and browser tests, then builds a signed release APK on every push to `main` or a `claude/**` branch and on pull requests, and uploads it as the `the-wishlist-android` artifact. **Releases are automatic:** when a push to `main` carries a `package.json` version that has no release yet, the workflow publishes release `v<version>` with `the-wishlist-<version>.apk` attached. So to ship an update, bump `version` in `package.json` and merge to `main`. Pushing a tag like `v2.0.1`, publishing a release on GitHub, or running the workflow manually with *Also publish this build as a GitHub release* does the same.
 
 **Signing.** Without secrets, APKs are signed with the development keystore checked in at `android/app/wishlist-dev.keystore`, so every release installs over the previous one. Before publishing to Google Play, create your own keystore and add these repository secrets; the workflow will use it automatically:
 `WISHLIST_KEYSTORE_BASE64` (the keystore, base64-encoded), `WISHLIST_KEYSTORE_PASSWORD`, `WISHLIST_KEY_ALIAS`, `WISHLIST_KEY_PASSWORD`. (Switching keys means users must uninstall the old build once.)

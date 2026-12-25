@@ -13,6 +13,20 @@ function write(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { return false }
 }
 
+/** Only well-formed deposits survive: a damaged ledger must not break the app or the totals. */
+export function sanitizeLedger(raw: unknown): Ledger {
+  const out: Ledger = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [id, entries] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(entries)) continue
+    const clean = entries.filter((entry): entry is Deposit => !!entry && typeof entry === 'object'
+      && typeof (entry as Deposit).amount === 'number' && Number.isFinite((entry as Deposit).amount) && (entry as Deposit).amount > 0
+      && typeof (entry as Deposit).at === 'number' && Number.isFinite((entry as Deposit).at))
+    if (clean.length) out[id] = clean
+  }
+  return out
+}
+
 function loadWishes(): Wish[] {
   const raw = read(STORAGE_KEYS.wishes)
   return raw === undefined ? defaultWishes : sanitizeWishes(raw)
@@ -28,7 +42,7 @@ export type SavingsResult = { before: number; after: number; funded: boolean; de
 export function useWishlist(onStorageError: (message: string) => void) {
   const [wishes, setWishesState] = useState<Wish[]>(loadWishes)
   const [categories, setCategoriesState] = useState<Category[]>(() => sanitizeCategories(read(STORAGE_KEYS.categories) ?? defaultCategories, wishes))
-  const [ledger, setLedgerState] = useState<Ledger>(() => (read(LEDGER_KEY) as Ledger | undefined) ?? {})
+  const [ledger, setLedgerState] = useState<Ledger>(() => sanitizeLedger(read(LEDGER_KEY)))
   const [activeCategory, setActiveCategory] = useState('Everything')
   const [showPurchased, setShowPurchased] = useState(false)
   const [query, setQuery] = useState('')
@@ -69,7 +83,7 @@ export function useWishlist(onStorageError: (message: string) => void) {
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEYS.wishes) { const next = loadWishes(); wishesRef.current = next; setWishesState(next) }
       if (event.key === STORAGE_KEYS.categories) { const next = sanitizeCategories(read(STORAGE_KEYS.categories), wishesRef.current); categoriesRef.current = next; setCategoriesState(next) }
-      if (event.key === LEDGER_KEY) { const next = (read(LEDGER_KEY) as Ledger | undefined) ?? {}; ledgerRef.current = next; setLedgerState(next) }
+      if (event.key === LEDGER_KEY) { const next = sanitizeLedger(read(LEDGER_KEY)); ledgerRef.current = next; setLedgerState(next) }
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
@@ -175,9 +189,21 @@ export function useWishlist(onStorageError: (message: string) => void) {
     const clean = sanitizeWishes(nextWishes)
     commitWishes(clean)
     commitCategories(sanitizeCategories(nextCategories, clean))
-    commitLedger(nextLedger)
+    commitLedger(sanitizeLedger(nextLedger))
     setActiveCategory('Everything')
   }, [commitWishes, commitCategories, commitLedger])
+
+  /** Swap pictures in place (photos moved out of storage into files). Only wishes still holding the old value change. */
+  const setImages = useCallback((images: Record<string, { from: string; to: string }>) => {
+    let changed = false
+    const next = wishesRef.current.map(wish => {
+      const swap = images[wish.id]
+      if (!swap || wish.image !== swap.from) return wish
+      changed = true
+      return { ...wish, image: swap.to }
+    })
+    if (changed) commitWishes(next)
+  }, [commitWishes])
 
   /** Add wishes that are not here yet (a transfer link). Returns how many were new. */
   const mergeIn = useCallback((incoming: Wish[], incomingCategories: Category[]) => {
@@ -193,7 +219,7 @@ export function useWishlist(onStorageError: (message: string) => void) {
   return {
     wishes, categories, ledger, filtered, totals, byId,
     activeCategory, setActiveCategory, showPurchased, setShowPurchased, query, setQuery, sort, setSort,
-    upsertWish, addCategory, renameCategory, removeCategory, togglePurchased, setPurchased, removeWish, addSavings, undoDeposit, replaceAll, mergeIn,
+    upsertWish, addCategory, renameCategory, removeCategory, togglePurchased, setPurchased, removeWish, addSavings, undoDeposit, replaceAll, mergeIn, setImages,
   }
 }
 export type Wishlist = ReturnType<typeof useWishlist>

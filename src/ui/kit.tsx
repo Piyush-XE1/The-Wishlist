@@ -5,6 +5,7 @@ import type { PanInfo } from 'motion/react'
 import { X } from 'lucide-react'
 import { addedLabel, hasPicture } from '../core/model'
 import type { Wish } from '../core/model'
+import { photoSrc } from '../native/photos'
 
 export const spring = { type: 'spring', stiffness: 420, damping: 38, mass: 0.9 } as const
 export const settle = { type: 'spring', stiffness: 260, damping: 30 } as const
@@ -129,7 +130,7 @@ export function Photo({ wish, color, eager }: { wish: Pick<Wish, 'image' | 'titl
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [wish.image])
   if (hasPicture(wish) && !broken) {
-    return <img src={wish.image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} draggable={false} />
+    return <img src={photoSrc(wish.image)} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} draggable={false} />
   }
   // The first letter of the first word that matters: "A slow weekend in Kyoto" → S.
   const words = wish.title.trim().split(/\s+/)

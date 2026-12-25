@@ -15,9 +15,10 @@ const config: CapacitorConfig = {
       style: 'DEFAULT',
     },
     SplashScreen: {
-      launchShowDuration: 500,
-      launchAutoHide: true,
-      launchFadeOutDuration: 250,
+      // The web start animation hides the launch screen once it is drawn underneath, so there is no jump.
+      launchShowDuration: 3000,
+      launchAutoHide: false,
+      launchFadeOutDuration: 220,
       backgroundColor: '#E2702E',
       showSpinner: false,
     },

@@ -4,6 +4,7 @@ import type { Category, Wish } from '../core/model'
 import type { Ledger } from '../core/useWishlist'
 import type { StoredReminder } from '../core/settings'
 import { isNative } from './bridge'
+import { isStoredPhoto, photoAsDataUrl } from './photos'
 
 export type Backup = {
   app: 'the-wishlist'; version: 1 | 2; exportedAt: string; wishes: Wish[]; categories: Category[]
@@ -11,7 +12,9 @@ export type Backup = {
 }
 
 export async function exportBackup(wishes: Wish[], categories: Category[], ledger: Ledger, reminders: Record<string, StoredReminder>) {
-  const backup: Backup = { app: 'the-wishlist', version: 2, exportedAt: new Date().toISOString(), wishes, categories, ledger, reminders }
+  // Photos kept as files go inside the backup, so it restores fully on another phone.
+  const portable = await Promise.all(wishes.map(async wish => isStoredPhoto(wish.image) ? { ...wish, image: await photoAsDataUrl(wish.image) } : wish))
+  const backup: Backup = { app: 'the-wishlist', version: 2, exportedAt: new Date().toISOString(), wishes: portable, categories, ledger, reminders }
   const json = JSON.stringify(backup, null, 2)
   const name = `wishlist-${new Date().toISOString().slice(0, 10)}.json`
   if (isNative) {
@@ -47,7 +50,7 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 }
 
 export async function makeTransferLink(base: string, wishes: Wish[], categories: Category[]) {
-  const slim = wishes.map(wish => wish.image.startsWith('data:') ? { ...wish, image: '' } : wish)
+  const slim = wishes.map(wish => wish.image.startsWith('data:') || isStoredPhoto(wish.image) ? { ...wish, image: '' } : wish)
   const bytes = new TextEncoder().encode(JSON.stringify({ w: slim, c: categories }))
   const packed = 'CompressionStream' in window ? 'z' + toBase64Url(await pipe(bytes, new CompressionStream('deflate-raw'))) : 'j' + toBase64Url(bytes)
   return `${base.replace(/#.*$/, '')}#import=${packed}`

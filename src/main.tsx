@@ -7,6 +7,7 @@ import '@fontsource/vt323/index.css'
 import App from './App'
 import { isNative } from './native/bridge'
 import { initNotifications } from './native/notifications'
+import { initPhotos, restoreSnapshotIfEmpty } from './native/photos'
 import './styles/app.css'
 
 // Listeners go in before the first render so a notification tapped while the app was closed is not missed.
@@ -25,6 +26,11 @@ if (!isNative && 'serviceWorker' in navigator && import.meta.env.PROD) {
   })
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode><App /></React.StrictMode>,
-)
+// Before the first render: find the photo folder, and put the list back from the safety copy if storage was emptied.
+// Neither may hold up the start for long.
+const ready = Promise.all([initPhotos(), restoreSnapshotIfEmpty().then(restored => { if (restored) sessionStorage.setItem('wishlist-restored', '1') })])
+void Promise.race([ready, new Promise(resolve => setTimeout(resolve, 1500))]).finally(() => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode><App /></React.StrictMode>,
+  )
+})
