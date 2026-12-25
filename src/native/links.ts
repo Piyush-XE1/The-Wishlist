@@ -4,7 +4,8 @@ import type { IncomingShare } from './bridge'
 
 /** Where the website lives. Used for "open on the web" links from the app. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined) ?? 'https://piyush-xe1.github.io/The-Wishlist/'
-export const APK_URL = 'https://github.com/Piyush-XE1/The-Wishlist/releases/latest/download/the-wishlist.apk'
+// Each release carries one APK named with its version, so this opens the latest release page to download it from.
+export const APK_URL = 'https://github.com/Piyush-XE1/The-Wishlist/releases/latest'
 export const RELEASES_URL = 'https://github.com/Piyush-XE1/The-Wishlist/releases/latest'
 
 export type AppIntent =
