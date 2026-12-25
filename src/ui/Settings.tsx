@@ -7,7 +7,8 @@ import type { Settings, Theme } from '../core/settings'
 import { WEEKDAYS } from '../core/settings'
 import type { WidgetKind } from '../native/bridge'
 import { APK_URL, RELEASES_URL } from '../native/links'
-import { Sheet, Switch } from './kit'
+import { Sheet, Switch, filmDate } from './kit'
+import { lightNow } from './Masthead'
 
 const currencyName = (code: string) => {
   try { return new Intl.DisplayNames(undefined, { type: 'currency' }).of(code) ?? code } catch { return code }
@@ -121,21 +122,20 @@ export function Welcome({ open, onDone }: { open: boolean; onDone: (name: string
   if (!open) return null
   return <motion.div className="welcome" initial={{ opacity: 1 }} exit={{ opacity: 0 }}>
     <div className="welcome-inner">
-      <div className="dateline label"><span>Vol. I · No. 001</span><span>{new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
-      <div className="title-kicker">the</div>
-      <h1 className="title-main">wishlist<span className="stop">.</span></h1>
-      <p className="welcome-lede">A catalogue of <em>things you’re hoping for</em>, and a ledger of what you put aside for each.</p>
+      <div className="dateline"><span className="date">{filmDate()} · FRAME 001</span><span className="label">{lightNow()}</span></div>
+      <h1 className="hello"><span className="title-kicker">the</span><span className="title-main">wishlist<span className="stop">.</span></span></h1>
+      <p className="welcome-lede">Keep the <em>things you’re hoping for</em> in one warm place, and watch each one fill with light as you put money aside.</p>
       <div className="welcome-steps">
         <div><b>01</b><span>Add the things you want, with a photo and a price.</span></div>
-        <div><b>02</b><span>Put money aside whenever you can. Watch the ruler fill.</span></div>
-        <div><b>03</b><span>Stamp it when it’s yours.</span></div>
+        <div><b>02</b><span>Put money aside whenever you can. Watch its ring of light fill.</span></div>
+        <div><b>03</b><span>When it’s yours, the camera dates it.</span></div>
       </div>
       <form className="welcome-form" onSubmit={event => { event.preventDefault(); onDone(name, currency) }}>
         <label className="field" style={{ marginBottom: 0 }}><span className="label">What should we call you?</span>
           <input className="input big" value={name} maxLength={30} placeholder="Your first name" autoComplete="given-name" onChange={event => setName(event.target.value)} /></label>
         <label className="field" style={{ marginBottom: 0 }}><span className="label">Currency</span>
           <select className="select" value={currency} onChange={event => setCurrency(event.target.value)}>{[...new Set([currency, ...CURRENCIES])].map(code => <option key={code} value={code}>{code} · {currencyName(code)}</option>)}</select></label>
-        <button type="submit" className="btn btn-red btn-wide">Open my list <ArrowRight size={18} /></button>
+        <button type="submit" className="btn btn-sun btn-wide">Open my list <ArrowRight size={18} /></button>
         <button type="button" className="btn btn-ghost btn-wide" onClick={() => onDone('', currency)}>Skip for now</button>
       </form>
     </div>

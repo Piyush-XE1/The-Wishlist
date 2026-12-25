@@ -41,7 +41,7 @@ export async function initNotifications() {
     })
     try {
       await Promise.all([
-        LocalNotifications.createChannel({ id: CHANNELS.reminders, name: 'Wish reminders', description: 'The reminders you set on a wish', importance: 4, visibility: 1, vibration: true, lights: true, lightColor: '#E2401C' }),
+        LocalNotifications.createChannel({ id: CHANNELS.reminders, name: 'Wish reminders', description: 'The reminders you set on a wish', importance: 4, visibility: 1, vibration: true, lights: true, lightColor: '#E2702E' }),
         LocalNotifications.createChannel({ id: CHANNELS.digest, name: 'Weekly wish digest', description: 'A once-a-week look at how your wishes are coming along', importance: 3, visibility: 1 }),
         LocalNotifications.createChannel({ id: CHANNELS.nudges, name: 'Gentle check-ins', description: 'An occasional nudge when you have not visited in a while', importance: 2, visibility: 1 }),
         LocalNotifications.createChannel({ id: CHANNELS.joy, name: 'Celebrations', description: 'When a wish is fully saved for or comes true', importance: 3, visibility: 1, vibration: true }),
@@ -158,7 +158,7 @@ function toSchema(item: Planned, exact: boolean): LocalNotificationSchema {
     inboxList: item.lines, summaryText: item.lines ? 'The Wishlist' : undefined,
     schedule: on ? { on, allowWhileIdle: true } : { at, allowWhileIdle: true },
     channelId, actionTypeId: item.actions, extra: item.extra, group: item.extra.kind === 'reminder' ? 'wish-reminders' : undefined,
-    smallIcon: 'ic_stat_wish', largeIcon: 'ic_notification_large', iconColor: '#E2401C', autoCancel: true,
+    smallIcon: 'ic_stat_wish', largeIcon: 'ic_notification_large', iconColor: '#E2702E', autoCancel: true,
     // Exact only when already allowed: asking would open the system settings screen on every re-sync.
     foreground: item.extra.kind === 'reminder', isExactNotification: exact && item.extra.kind === 'reminder',
   }
@@ -211,7 +211,7 @@ export async function notifyNow(title: string, body: string, extra: Extra) {
   if (isNative) {
     await LocalNotifications.schedule({ notifications: [{
       id: 3 + Math.floor(Math.random() * 5000), title, body, isExactNotification: false, largeBody: body, channelId: CHANNELS.joy, extra,
-      actionTypeId: extra.kind === 'granted' ? 'WISH_GRANTED' : undefined, smallIcon: 'ic_stat_wish', largeIcon: 'ic_notification_large', iconColor: '#E2401C',
+      actionTypeId: extra.kind === 'granted' ? 'WISH_GRANTED' : undefined, smallIcon: 'ic_stat_wish', largeIcon: 'ic_notification_large', iconColor: '#E2702E',
     }] })
   } else await showWeb({ id: Date.now(), title, body, extra, actions: extra.kind === 'granted' ? 'WISH_GRANTED' : 'WISH_DIGEST' })
 }

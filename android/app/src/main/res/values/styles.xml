@@ -17,7 +17,7 @@
 
     <!-- Launch: the cream tag on vermilion, then the web view takes over. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#E0401B</item>
+        <item name="windowSplashScreenBackground">#E2702E</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="android:background">@drawable/splash</item>

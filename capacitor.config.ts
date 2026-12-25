@@ -4,9 +4,9 @@ const config: CapacitorConfig = {
   appId: 'com.piyushxe1.thewishlist',
   appName: 'The Wishlist',
   webDir: 'dist',
-  backgroundColor: '#f1ece2',
+  backgroundColor: '#f6d199',
   android: {
-    backgroundColor: '#f1ece2',
+    backgroundColor: '#f6d199',
   },
   plugins: {
     SystemBars: {
@@ -18,12 +18,12 @@ const config: CapacitorConfig = {
       launchShowDuration: 500,
       launchAutoHide: true,
       launchFadeOutDuration: 250,
-      backgroundColor: '#E0401B',
+      backgroundColor: '#E2702E',
       showSpinner: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_wish',
-      iconColor: '#E0401B',
+      iconColor: '#E2702E',
     },
   },
 };

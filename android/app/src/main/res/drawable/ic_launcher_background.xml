@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Golden film: a sunset sky with a red light leak coming in from the right. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFE0401B" android:pathData="M0,0h108v108h-108z" />
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="38" android:endY="108">
+                <item android:offset="0" android:color="#FFFFCF7A" />
+                <item android:offset="0.45" android:color="#FFEE7A34" />
+                <item android:offset="1" android:color="#FF7A220C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="108" android:centerY="59" android:gradientRadius="65">
+                <item android:offset="0" android:color="#D9FF3D1A" />
+                <item android:offset="0.45" android:color="#59FF7A2A" />
+                <item android:offset="1" android:color="#00FF7A2A" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

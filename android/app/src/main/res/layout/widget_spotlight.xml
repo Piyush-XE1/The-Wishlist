@@ -22,7 +22,7 @@
                 android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:letterSpacing="-0.02" android:maxLines="2" android:lineSpacingMultiplier="0.92"
                 android:text="@string/widget_empty_title" android:textColor="@color/wl_ink" android:textSize="20sp" />
             <TextView android:id="@+id/spot_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
-                android:ellipsize="end" android:maxLines="1" android:fontFamily="serif" android:textStyle="italic" android:text="@string/widget_empty_body" android:textColor="@color/wl_ink2" android:textSize="13sp" />
+                android:ellipsize="end" android:maxLines="1" android:fontFamily="serif" android:text="@string/widget_empty_body" android:textColor="@color/wl_ink2" android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 

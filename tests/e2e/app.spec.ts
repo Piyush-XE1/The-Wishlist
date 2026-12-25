@@ -356,3 +356,15 @@ test('the got view and empty states guide the way back', async ({ page }) => {
   await page.getByRole('button', { name: 'See what you want' }).click()
   await expect(page.locator('article.card')).toHaveCount(6)
 })
+
+test('the film strip shows what is next up, opens a wish and gathers light for the first one', async ({ page }) => {
+  await start(page)
+  const strip = page.locator('.strip')
+  await expect(strip.locator('.frame')).toHaveCount(6)
+  await strip.getByRole('button', { name: 'Open A camera for everyday' }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'A camera for everyday' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('.strip-cta').getByRole('button', { name: /Gather light for/ }).click()
+  await expect(page.getByRole('dialog').getByLabel('Amount')).toBeVisible()
+  await noSideScroll(page)
+})
