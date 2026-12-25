@@ -15,6 +15,7 @@ async function start(page: Page, { settings = SETTINGS as Record<string, unknown
   await page.addInitScript(({ settings, storage }) => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
+    if (!storage['play-intro']) sessionStorage.setItem('wishlist-intro-seen', '1')
     localStorage.clear()
     if (settings) localStorage.setItem('wishlist-settings-v1', JSON.stringify(settings))
     for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
@@ -75,6 +76,7 @@ test('adding a wish puts it first, with the right details, and it survives a rel
   await page.locator('input[name="saved"]').fill('5000')
   await page.getByRole('dialog').getByRole('button', { name: 'The big ones' }).click()
   await page.getByRole('button', { name: 'Really want' }).click()
+  await page.getByRole('button', { name: /Details/ }).click()
   await page.getByPlaceholder('https://', { exact: true }).fill('example.com/headphones')
   await noSideScroll(page)
   await page.getByRole('button', { name: 'Add to my list' }).click()
@@ -316,10 +318,23 @@ test('unreadable storage does not stop the app from opening', async ({ page }) =
   await expect(page.locator('article.card')).toHaveCount(6)
 })
 
+test('a damaged money log is cleaned up instead of breaking a wish', async ({ page }) => {
+  await start(page, { storage: { 'wishlist-ledger-v1': { w1: 5, w2: [{ amount: 'x' }, { amount: 50, at: 1 }] } } })
+  await card(page, 'A proper reading chair').locator('.card-hit').click()
+  await expect(page.locator('.receipt')).toContainText('Nothing put aside')
+  await page.keyboard.press('Escape')
+  await card(page, 'A proper reading chair').getByRole('button', { name: /Put money aside/ }).click()
+  await page.getByLabel('Amount').fill('10')
+  await page.getByLabel('Amount').press('Enter')
+  await expect(card(page, 'A proper reading chair').locator('.money-line')).toContainText('₹250')
+})
+
 test('a reminder can be set on a wish', async ({ page }) => {
   await start(page)
   await card(page, 'A camera for everyday').locator('.card-hit').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click()
+  // It has a note already, so the details are open.
+  await expect(page.getByRole('button', { name: /Details/ })).toHaveAttribute('aria-expanded', 'true')
   await page.getByRole('switch', { name: 'Remind me about this' }).click()
   await page.getByRole('button', { name: 'Monthly' }).click()
   await page.getByRole('button', { name: 'Save changes' }).click()
@@ -367,4 +382,40 @@ test('the film strip shows what is next up, opens a wish and gathers light for t
   await page.locator('.strip-cta').getByRole('button', { name: /Gather light for/ }).click()
   await expect(page.getByRole('dialog').getByLabel('Amount')).toBeVisible()
   await noSideScroll(page)
+})
+
+test('closing the wish board with something typed asks before throwing it away', async ({ page }) => {
+  await start(page)
+  await newWish(page)
+  await page.getByPlaceholder('A proper reading chair').fill('A record player')
+  await expect(page.locator('.board-frame-title')).toHaveText('A record player')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alert')).toContainText('Discard this wish?')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByPlaceholder('A proper reading chair')).toHaveValue('A record player')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(card(page, 'A record player')).toHaveCount(0)
+})
+
+test('the start animation plays once, can be tapped away, and then the list works', async ({ page }) => {
+  await start(page, { storage: { 'play-intro': '1' } })
+  const intro = page.locator('.intro')
+  await expect(intro).toBeVisible()
+  await expect(intro.getByRole('heading', { name: 'The Wishlist' })).toBeVisible()
+  await intro.click()
+  await expect(intro).toHaveCount(0)
+  await card(page, 'A proper reading chair').locator('.card-hit').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.locator('.app')).toBeVisible()
+  await expect(page.locator('.intro')).toHaveCount(0)
+})
+
+test('the start animation ends by itself', async ({ page }) => {
+  await start(page, { storage: { 'play-intro': '1' } })
+  await expect(page.locator('.intro')).toBeVisible()
+  await expect(page.locator('.intro')).toHaveCount(0, { timeout: 5000 })
 })

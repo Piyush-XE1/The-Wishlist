@@ -101,11 +101,11 @@ export function SettingsSheet(props: SettingsProps) {
 
     <div className="section">
       <span className="label">Your data</span>
-      <p className="hint" style={{ margin: '12px 0 4px' }}>Everything stays on this device. Nothing is uploaded anywhere.</p>
+      <p className="hint" style={{ margin: '12px 0 4px' }}>{native ? 'Everything stays on this phone, and the app keeps a safety copy that puts your list back if its storage is ever emptied. Save a backup now and then and keep the file somewhere else, like Drive.' : 'Everything stays in this browser. Nothing is uploaded anywhere.'}</p>
       <Action icon={<Upload size={18} />} title="Save a backup" detail="A small file with every wish, collection and deposit." onClick={props.onExport} />
       <label className="list-btn" style={{ cursor: 'pointer' }}><FileUp size={18} /><div><b>Restore a backup</b><small>Replaces what is here with the file’s contents.</small></div><ArrowRight size={16} />
         <input type="file" accept="application/json,.json" className="sr-only" onChange={event => { const file = event.target.files?.[0]; if (file) props.onImport(file); event.target.value = '' }} /></label>
-      <Action icon={<Link2 size={18} />} title={native ? 'Open my list on the web' : 'Move my list to another device'} detail="Makes a link that carries your list over (uploaded photos stay here)." onClick={props.onTransfer} />
+      {!native && <Action icon={<Link2 size={18} />} title="Move my list to another device" detail="Makes a link that carries your list over (uploaded photos stay here)." onClick={props.onTransfer} />}
     </div>
 
     <div className="section">

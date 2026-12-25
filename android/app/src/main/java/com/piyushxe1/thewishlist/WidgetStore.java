@@ -52,6 +52,7 @@ public final class WidgetStore {
         JSONObject data = new JSONObject(json);
         JSONArray wishes = data.optJSONArray("wishes");
         List<String> remote = new ArrayList<>();
+        java.util.Set<String> used = new java.util.HashSet<>();
         if (wishes != null) {
             for (int i = 0; i < wishes.length(); i++) {
                 JSONObject wish = wishes.getJSONObject(i);
@@ -68,13 +69,33 @@ public final class WidgetStore {
                         }
                     }
                     wish.put("image", "cache:" + key);
+                    used.add(key);
+                } else if (image.startsWith("photo:")) {
+                    // A photo the app keeps as a file in its own storage.
+                    String name = new File(image.substring(6)).getName();
+                    String key = "p-" + sha1(name);
+                    File file = imageFile(context, key);
+                    if (!file.exists()) {
+                        try {
+                            File photo = new File(new File(context.getFilesDir(), "photos"), name);
+                            BitmapFactory.Options options = new BitmapFactory.Options();
+                            options.inSampleSize = 2;
+                            writeRounded(BitmapFactory.decodeFile(photo.getAbsolutePath(), options), file);
+                        } catch (Exception error) {
+                            Log.w(TAG, "Could not read a stored photo", error);
+                        }
+                    }
+                    wish.put("image", "cache:" + key);
+                    used.add(key);
                 } else if (image.startsWith("http")) {
                     remote.add(image);
+                    used.add(sha1(image));
                 }
             }
         }
         prefs(context).edit().putString(KEY_DATA, data.toString()).apply();
         refreshAll(context);
+        forgetUnused(context, used);
         if (!remote.isEmpty()) {
             final Context app = context.getApplicationContext();
             IO.execute(() -> {
@@ -109,6 +130,17 @@ public final class WidgetStore {
         File dir = new File(context.getFilesDir(), "widget-images");
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, key + ".png");
+    }
+
+    /** Delete cached widget pictures no wish shows any more, so the folder does not keep growing. */
+    private static void forgetUnused(Context context, java.util.Set<String> used) {
+        File dir = new File(context.getFilesDir(), "widget-images");
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String name = file.getName();
+            if (name.endsWith(".png") && !used.contains(name.substring(0, name.length() - 4))) file.delete();
+        }
     }
 
     static String imageKey(String image) {
